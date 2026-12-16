@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thầy Tùng IELTS — Editorial Glass Hub</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Liquid Aurora Backdrop -->
+  <div class="aurora-stage" aria-hidden="true">
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+  </div>
+
+  <!-- Floating Glass Navigation Dock -->
+  <div class="dock-wrap">
+    <header class="dock glass-panel">
+      <button id="brandHome" type="button" class="brand">
+        <span class="brand-title">Thầy Tùng IELTS</span>
+        <span class="brand-tag">Academy Hub</span>
+      </button>
+      <div id="topbarRight" class="dock-right"></div>
+    </header>
+  </div>
+
+  <main id="mainContent" class="main"></main>
+
+  <div id="drawerBackdrop" class="backdrop hidden"></div>
+  <aside id="studentDrawer" class="drawer glass-panel hidden" aria-label="Hồ sơ học viên"></aside>
+
+  <div id="modalBackdrop" class="modal-wrap hidden" role="dialog" aria-modal="true">
+    <div id="modalCard" class="modal-panel glass-panel"></div>
+  </div>
+
+  <div id="toastContainer" class="toast-wrap" aria-live="polite"></div>
+
+  <script defer src="config.js"></script>
+  <script type="module" src="firebase-client.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

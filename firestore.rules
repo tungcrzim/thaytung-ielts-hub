@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function settingsExists() {
+      return exists(/databases/$(database)/documents/hubMeta/settings);
+    }
+
+    function isTeacher() {
+      return signedIn() && (
+        (settingsExists() && userEmail() in get(/databases/$(database)/documents/hubMeta/settings).data.teacherEmails)
+        || !settingsExists()
+      );
+    }
+
+    // Hub settings (authorized teacher emails & 3 Lab URLs)
+    match /hubMeta/{docId} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    // Classes with Google Meet & Classroom links
+    match /classes/{classId} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    // Shared weekly assignments
+    match /assignments/{assignmentId} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    // Student profiles & cross-lab Band summaries (keyed by lowercase Gmail)
+    match /students/{emailKey} {
+      allow read: if isTeacher() || (signedIn() && userEmail() == emailKey);
+
+      // Teachers have full write access; students can create/update their own scores/logs
+      // without overwriting another student's document.
+      allow create: if isTeacher() || (signedIn() && userEmail() == emailKey);
+      allow update: if isTeacher() || (
+        signedIn()
+        && userEmail() == emailKey
+        && request.resource.data.note == resource.data.note
+      );
+      allow delete: if isTeacher();
+    }
+  }
+}
