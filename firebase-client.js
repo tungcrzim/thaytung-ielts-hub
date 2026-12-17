@@ -1,6 +1,4 @@
-// Firebase Auth (Google Sign-In) + Cloud Firestore bridge for Thầy Tùng IELTS Hub
-// Tự động kích hoạt khi bạn điền thông tin `firebase` trong config.js.
-// Nếu chưa điền, Hub sẽ tự động chạy ở chế độ Demo local để bạn xem giao diện ngay.
+// Firebase Auth (Google Sign-In) + Cloud Firestore bridge (v2.0 — 4 IELTS skills + Sync Telemetry)
 
 const FIREBASE_VERSION = "11.1.0";
 
@@ -12,13 +10,21 @@ function isFirebaseConfigured(cfg) {
   return Boolean(cfg && cfg.apiKey && cfg.authDomain && cfg.projectId);
 }
 
+export function normalizeScores4(sc) {
+  const s = sc || {};
+  const legacyRl = Number(s.rl || 0);
+  return {
+    listening: Number(s.listening || legacyRl || 5.5),
+    reading: Number(s.reading || legacyRl || 5.5),
+    writing: Number(s.writing || s.wr || 5.5),
+    speaking: Number(s.speaking || s.sp || 5.5)
+  };
+}
+
 async function initHubCloud() {
   const cfg = window.THAYTUNG_HUB_CONFIG?.firebase;
   if (!isFirebaseConfigured(cfg)) {
-    window.HubCloud = {
-      enabled: false,
-      mode: "demo"
-    };
+    window.HubCloud = { enabled: false, mode: "demo" };
     window.dispatchEvent(new CustomEvent("hub-cloud-ready", { detail: { enabled: false } }));
     return;
   }
@@ -36,13 +42,27 @@ async function initHubCloud() {
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    const { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, serverTimestamp } = fsMod;
+    const { doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp } = fsMod;
+
+    async function signInWithGoogle() {
+      try {
+        return await authMod.signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err && err.code === "auth/popup-blocked") {
+          return authMod.signInWithRedirect(auth, provider);
+        }
+        throw err;
+      }
+    }
 
     async function loadSettings(fallbackSettings) {
-      const ref = doc(db, "hubMeta", "settings");
-      const snap = await getDoc(ref);
-      if (snap.exists()) return snap.data();
-      return fallbackSettings;
+      const snap = await getDoc(doc(db, "hubMeta", "settings"));
+      return snap.exists() ? snap.data() : fallbackSettings;
+    }
+
+    async function loadSyncStatus() {
+      const snap = await getDoc(doc(db, "hubMeta", "syncStatus"));
+      return snap.exists() ? snap.data() : {};
     }
 
     async function saveSettings(settings) {
@@ -58,15 +78,20 @@ async function initHubCloud() {
     }
 
     async function loadAllForTeacher() {
-      const [classesSnap, studentsSnap, asgSnap] = await Promise.all([
+      const [classesSnap, studentsSnap, asgSnap, syncStatus] = await Promise.all([
         getDocs(collection(db, "classes")),
         getDocs(collection(db, "students")),
-        getDocs(collection(db, "assignments"))
+        getDocs(collection(db, "assignments")),
+        loadSyncStatus()
       ]);
       return {
         classes: classesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-        students: studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-        assignments: asgSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        students: studentsSnap.docs.map((d) => {
+          const raw = d.data();
+          return { id: d.id, ...raw, scores: normalizeScores4(raw.scores) };
+        }),
+        assignments: asgSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        syncStatus
       };
     }
 
@@ -82,7 +107,8 @@ async function initHubCloud() {
 
       let student;
       if (studentSnap.exists()) {
-        student = { id: studentSnap.id, ...studentSnap.data() };
+        const raw = studentSnap.data();
+        student = { id: studentSnap.id, ...raw, scores: normalizeScores4(raw.scores) };
       } else {
         const cleanName = displayName || emailKey.split("@")[0];
         const parts = cleanName.trim().split(/\s+/);
@@ -97,11 +123,15 @@ async function initHubCloud() {
           weekGoal: 5,
           streak: 1,
           inactive: 0,
-          scores: { rl: 5.5, wr: 5.5, sp: 5.5 },
+          scores: { listening: 5.5, reading: 5.5, writing: 5.5, speaking: 5.5 },
           note: "Chào mừng bạn đến với Thầy Tùng IELTS Hub!",
           logs: []
         };
-        await setDoc(doc(db, "students", emailKey), { ...student, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
+        await setDoc(
+          doc(db, "students", emailKey),
+          { ...student, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
+          { merge: true }
+        );
       }
       return { classes, student, assignments };
     }
@@ -109,8 +139,17 @@ async function initHubCloud() {
     async function upsertStudent(student) {
       const emailKey = normalizeEmail(student.email || student.id);
       if (!emailKey) return;
-      const payload = { ...student, id: emailKey, email: emailKey, updatedAt: serverTimestamp() };
-      await setDoc(doc(db, "students", emailKey), payload, { merge: true });
+      await setDoc(
+        doc(db, "students", emailKey),
+        {
+          ...student,
+          id: emailKey,
+          email: emailKey,
+          scores: normalizeScores4(student.scores),
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
     }
 
     async function upsertClass(cls) {
@@ -143,10 +182,11 @@ async function initHubCloud() {
       enabled: true,
       mode: "firebase",
       auth,
-      signInWithGoogle: () => authMod.signInWithPopup(auth, provider),
+      signInWithGoogle,
       signOut: () => authMod.signOut(auth),
       onAuthStateChanged: (cb) => authMod.onAuthStateChanged(auth, cb),
       loadSettings,
+      loadSyncStatus,
       saveSettings,
       loadAllForTeacher,
       loadForStudent,
@@ -155,7 +195,8 @@ async function initHubCloud() {
       upsertAssignment,
       removeAssignment,
       bootstrapSeedIfEmpty,
-      normalizeEmail
+      normalizeEmail,
+      normalizeScores4
     };
 
     window.dispatchEvent(new CustomEvent("hub-cloud-ready", { detail: { enabled: true } }));
