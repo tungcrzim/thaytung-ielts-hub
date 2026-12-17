@@ -147,6 +147,10 @@
   };
   const getCls = (id) => store.classes.find((c) => c.id === id) || store.classes[0] || { id: "default", code: "IELTS", name: "Lớp chung", schedule: "", nextSession: "", meetUrl: "https://meet.google.com/", classroomUrl: "https://classroom.google.com/" };
   const isAttn = (s) => (s.inactive || 0) >= 4 || (s.weekDone || 0) / Math.max(1, s.weekGoal || 5) < 0.4;
+  const isAsgDone = (a, email) => {
+    const em = String(email || "").trim().toLowerCase();
+    return Boolean(a?.done) || (Boolean(em) && Array.isArray(a?.completedByEmails) && a.completedByEmails.includes(em));
+  };
 
   function labHref(url) {
     try {
@@ -498,17 +502,18 @@
 
         <section class="bento-2">
           <div class="glass-panel panel-pad anim d3">
-            <div class="section-kicker"><span>Bài tập tuần</span><span>${asgs.filter((a) => !a.done).length} CHỜ</span></div>
+            <div class="section-kicker"><span>Bài tập tuần</span><span>${asgs.filter((a) => !isAsgDone(a, st.email)).length} CHỜ</span></div>
             ${asgs
               .map((a) => {
                 const l = store.labs[a.lab] || store.labs.wr;
+                const done = isAsgDone(a, st.email);
                 return `
                   <div class="task-line">
                     <div>
                       <strong style="font-size:13.5px;">${esc(a.title)}</strong>
-                      <div class="mono" style="font-size:11px; color:var(--ink-3); margin-top:2px;">${esc(l.shortName)} · ${esc(a.due)}</div>
+                      <div class="mono" style="font-size:11px; color:var(--ink-3); margin-top:2px;">${esc(l.shortName)} · ${done ? "Đã nộp" : esc(a.due)}</div>
                     </div>
-                    <a class="btn ${a.done ? "btn-glass" : "btn-ink"} btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">${a.done ? "Xem" : "Làm ↗"}</a>
+                    <a class="btn ${done ? "btn-glass" : "btn-ink"} btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">${done ? "Đã nộp ✓" : "Làm ↗"}</a>
                   </div>`;
               })
               .join("") || `<div style="font-size:12.5px; color:var(--ink-3);">Chưa có bài tập mới.</div>`}
@@ -519,8 +524,15 @@
             <blockquote class="editorial-quote">“${esc(st.note || "Tiếp tục giữ vững nhịp luyện tập nhé!")}”</blockquote>
             <div style="margin-top:auto;">
               ${(st.logs || [])
-                .slice(0, 2)
-                .map((lg) => `<div class="stat-line"><span>${esc(lg.title)}</span><strong>${Number(lg.band || 0).toFixed(1)}</strong></div>`)
+                .slice(0, 3)
+                .map((lg) => `
+                  <div class="stat-line" style="align-items:flex-start;">
+                    <div>
+                      <div>${esc(lg.title)}</div>
+                      ${lg.note ? `<div class="mono" style="font-size:10.5px; color:var(--ink-3); margin-top:2px;">${esc(lg.note)}</div>` : ""}
+                    </div>
+                    <strong>${Number(lg.band || 0).toFixed(1)}</strong>
+                  </div>`)
                 .join("")}
             </div>
           </div>
@@ -596,14 +608,16 @@
         </div>`;
     } else if (ui.tab === "classes") {
       panel = `
-        <div class="stack anim" style="gap:14px;">
+        <div class="stack anim" style="gap:16px;">
           <div style="display:flex; justify-content:flex-end;">
             <button id="addClassBtn" type="button" class="btn btn-ink btn-sm">+ Tạo lớp mới</button>
           </div>
           <div class="bento-2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
             ${store.classes
-              .map(
-                (c) => `
+              .map((c) => {
+                const stCount = store.students.filter((st) => st.classId === c.id).length;
+                const asgCount = store.assignments.filter((a) => a.classId === c.id).length;
+                return `
               <div class="glass-panel panel-pad" style="display:flex; flex-direction:column; gap:14px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                   <div>
@@ -615,7 +629,7 @@
                           : ""
                       }
                     </div>
-                    <div class="mono" style="font-size:11.5px; color:var(--ink-3); margin-top:4px;">${esc(c.schedule)}</div>
+                    <div class="mono" style="font-size:11.5px; color:var(--ink-3); margin-top:4px;">${esc(c.schedule)} · ${stCount} học viên · ${asgCount} bài tập</div>
                   </div>
                   <button type="button" class="btn btn-glass btn-sm" data-edit-cls="${esc(c.id)}">Sửa</button>
                 </div>
@@ -623,9 +637,40 @@
                   <a class="btn btn-meet btn-sm" href="${esc(c.meetUrl)}" target="_blank" rel="noopener noreferrer">${ico.meet} Meet</a>
                   <a class="btn btn-glass btn-sm" href="${esc(c.classroomUrl)}" target="_blank" rel="noopener noreferrer">${ico.room} Classroom</a>
                 </div>
-              </div>`
-              )
+              </div>`;
+              })
               .join("")}
+          </div>
+
+          <div class="glass-panel panel-pad" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="section-kicker" style="margin:0;">
+              <span>Bài tập về nhà đã đồng bộ từ 3 Lab</span>
+              <span>${store.assignments.length} BÀI</span>
+            </div>
+            ${store.assignments
+              .slice(0, 20)
+              .map((a) => {
+                const l = store.labs[a.lab] || store.labs.wr;
+                const cls = getCls(a.classId);
+                const classTotal = store.students.filter((st) => st.classId === a.classId).length;
+                const doneCount = Array.isArray(a.completedByEmails) ? a.completedByEmails.length : (a.done ? classTotal : 0);
+                return `
+                  <div class="task-line">
+                    <div>
+                      <strong style="font-size:13.5px;">${esc(a.title)}</strong>
+                      <div class="mono" style="font-size:11px; color:var(--ink-3); margin-top:2px;">
+                        ${esc(l.shortName)} · Lớp ${esc(cls.name)} · ${esc(a.due)}
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="status-tag" style="background:${doneCount > 0 ? "var(--success-soft)" : "var(--glass-subtle)"}; color:${doneCount > 0 ? "var(--success)" : "var(--ink-3)"};">
+                        Đã nộp: ${doneCount}${classTotal ? `/${classTotal}` : ""}
+                      </span>
+                      <a class="btn btn-glass btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">Mở Lab ↗</a>
+                    </div>
+                  </div>`;
+              })
+              .join("") || `<div style="font-size:12.5px; color:var(--ink-3);">Chưa có bài tập nào. Khi giao bài trên Hub hoặc trên 3 Lab, danh sách sẽ tự xuất hiện tại đây.</div>`}
           </div>
         </div>`;
     } else if (ui.tab === "sync") {
@@ -805,8 +850,17 @@
         <div style="display:flex; flex-direction:column; gap:6px;">
           <div class="section-kicker" style="margin:0;"><span>Lịch sử đồng bộ từ 3 Lab</span><span>${(s.logs || []).length}</span></div>
           ${(s.logs || [])
-            .slice(0, 6)
-            .map((lg) => `<div class="stat-line"><span>${esc(lg.title)}</span><strong>${Number(lg.band || 0).toFixed(1)}</strong></div>`)
+            .slice(0, 10)
+            .map((lg) => `
+              <div class="stat-line" style="align-items:flex-start; gap:10px;">
+                <div>
+                  <div>${esc(lg.title)}</div>
+                  <div class="mono" style="font-size:10.5px; color:var(--ink-3); margin-top:2px;">
+                    ${lg.date ? `${esc(lg.date)}` : ""}${lg.note ? `${lg.date ? " · " : ""}${esc(lg.note)}` : ""}
+                  </div>
+                </div>
+                <strong>${Number(lg.band || 0).toFixed(1)}</strong>
+              </div>`)
             .join("") || `<div style="font-size:12px; color:var(--ink-3);">Chưa có bài đồng bộ từ 3 Lab.</div>`}
         </div>
       </div>`;
