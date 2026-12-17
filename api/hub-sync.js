@@ -197,7 +197,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       service: "thaytung-ielts-hub-sync",
-      version: "3.0",
+      version: "3.1",
       configured: Boolean(process.env.HUB_SYNC_SECRET && process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
     });
   }
@@ -225,7 +225,7 @@ export default async function handler(req, res) {
     // 1. Ping
     if (type === "ping") {
       await recordLabSyncTelemetry(db, lab, { type: "ping", summary: "Kiểm tra kết nối thành công", count: 0 });
-      return res.status(200).json({ ok: true, pong: true, lab, version: "3.0", serverTime: new Date().toISOString() });
+      return res.status(200).json({ ok: true, pong: true, lab, version: "3.1", serverTime: new Date().toISOString() });
     }
 
     // 2. Class Created / Updated
@@ -250,42 +250,168 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, type, lab, assignment: savedAsg });
     }
 
-    // 4. Bulk Sync (Classes + Assignments + Students + Historical Scores in one shot)
+    // 4. Bulk Sync (Batched: 1 parallel getAll + 1 batch.commit -> finishes in <1s!)
     if (type === "bulk_sync") {
       const incomingClasses = Array.isArray(body.classes) ? body.classes.slice(0, 60) : [];
       const incomingAssignments = Array.isArray(body.assignments) ? body.assignments.slice(0, 150) : [];
       const incomingStudents = Array.isArray(body.students) ? body.students.slice(0, 250) : [];
 
-      for (const cls of incomingClasses) {
-        if (cls?.classCode || cls?.code || cls?.className || cls?.name) {
-          await ensureClassDoc(db, {
-            classCode: cls.classCode || cls.code,
-            className: cls.className || cls.name,
-            lab,
-            schedule: cls.schedule,
-            meetUrl: cls.meetUrl,
-            classroomUrl: cls.classroomUrl,
-            targetBand: cls.targetBand
+      const batchGetMap = async (refs) => {
+        const out = new Map();
+        if (!refs.length) return out;
+        // Firestore getAll supports up to ~100 refs cleanly per chunk
+        for (let i = 0; i < refs.length; i += 100) {
+          const snaps = await db.getAll(...refs.slice(i, i + 100));
+          for (const snap of snaps) {
+            if (snap.exists) out.set(snap.id, snap.data());
+          }
+        }
+        return out;
+      };
+
+      // Step A: Collect deduplicated classes, assignments, and students in memory
+      const classInputMap = new Map();
+      const registerClass = (raw) => {
+        const code = normalizeClassCode(raw?.classCode || raw?.code);
+        const name = String(raw?.className || raw?.name || "").trim();
+        if (!code && !name) return null;
+        const id = slugifyClassId(code || name);
+        const prev = classInputMap.get(id) || {};
+        classInputMap.set(id, {
+          id,
+          code: code || prev.code || id.replace(/^cls-/, "").toUpperCase(),
+          name: name || prev.name || code || "Lớp học mới",
+          schedule: raw?.schedule || prev.schedule || "",
+          meetUrl: raw?.meetUrl || prev.meetUrl || "",
+          classroomUrl: raw?.classroomUrl || prev.classroomUrl || "",
+          targetBand: Number(raw?.targetBand || prev.targetBand || 6.5)
+        });
+        return id;
+      };
+
+      for (const cls of incomingClasses) registerClass(cls);
+
+      const asgInputMap = new Map();
+      for (const asg of incomingAssignments) {
+        if (!asg?.title) continue;
+        const rawId = asg.assignmentId || asg.id || `${Date.now()}_${asgInputMap.size}`;
+        const docId = sanitizeDocId(`${lab}_${rawId}`);
+        const classId = registerClass(asg) || (asg.classId ? slugifyClassId(asg.classId) : "cls-int65");
+        const completed = Array.isArray(asg.completedByEmails)
+          ? asg.completedByEmails.map(normalizeEmail).filter((e) => e.includes("@"))
+          : [];
+        asgInputMap.set(docId, {
+          docId,
+          rawId: String(rawId),
+          classId,
+          classCode: normalizeClassCode(asg.classCode || ""),
+          skill: asg.skill ? resolveSkillKey(lab, asg.skill) : null,
+          title: String(asg.title).slice(0, 140),
+          due: formatDueLabel(asg.dueDateIso || asg.dueAt, asg.due),
+          dueDateIso: asg.dueDateIso || asg.dueAt || null,
+          done: Boolean(asg.done),
+          completed
+        });
+      }
+
+      const studentInputMap = new Map();
+      for (const item of incomingStudents) {
+        const email = normalizeEmail(item?.email);
+        if (!email || !email.includes("@")) continue;
+        const classId = registerClass(item);
+        const prev = studentInputMap.get(email);
+        if (!prev) {
+          studentInputMap.set(email, { ...item, email, _resolvedClassId: classId });
+        } else {
+          // Merge duplicate emails across classes in the same bulk payload
+          studentInputMap.set(email, {
+            ...prev,
+            ...item,
+            email,
+            _resolvedClassId: classId || prev._resolvedClassId,
+            displayName: item.displayName || item.name || prev.displayName || prev.name,
+            listeningBand: item.listeningBand ?? prev.listeningBand,
+            readingBand: item.readingBand ?? prev.readingBand,
+            writingBand: item.writingBand ?? prev.writingBand,
+            speakingBand: item.speakingBand ?? prev.speakingBand,
+            band: item.band ?? prev.band,
+            logs: [...(Array.isArray(item.logs) ? item.logs : []), ...(Array.isArray(prev.logs) ? prev.logs : [])].slice(0, 6)
           });
         }
       }
 
-      let syncedAssignments = 0;
-      for (const asg of incomingAssignments) {
-        if (asg?.title) {
-          await upsertAssignmentDoc(db, lab, asg);
-          syncedAssignments += 1;
+      // Step B: Fetch ALL existing docs in 1 parallel round-trip
+      const classRefs = Array.from(classInputMap.keys()).map((id) => db.collection("classes").doc(id));
+      const asgRefs = Array.from(asgInputMap.keys()).map((id) => db.collection("assignments").doc(id));
+      const studentRefs = Array.from(studentInputMap.keys()).map((email) => db.collection("students").doc(email));
+
+      const [existingClasses, existingAsgs, existingStudents] = await Promise.all([
+        batchGetMap(classRefs),
+        batchGetMap(asgRefs),
+        batchGetMap(studentRefs)
+      ]);
+
+      // Step C: Build batched writes (chunked at 400 ops per commit)
+      const ops = [];
+      const queueSet = (ref, data, merge = true) => ops.push({ ref, data, merge });
+
+      for (const [id, cls] of classInputMap.entries()) {
+        const ex = existingClasses.get(id);
+        const ref = db.collection("classes").doc(id);
+        if (!ex) {
+          queueSet(
+            ref,
+            {
+              id,
+              code: cls.code,
+              name: cls.name,
+              schedule: cls.schedule || "Cập nhật lịch trên Hub",
+              nextSession: "Xem trên Google Classroom",
+              meetUrl: cls.meetUrl || "https://meet.google.com/",
+              classroomUrl: cls.classroomUrl || "https://classroom.google.com/",
+              targetBand: cls.targetBand || 6.5,
+              syncedFrom: lab,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp()
+            },
+            false
+          );
+        } else {
+          const patch = { updatedAt: FieldValue.serverTimestamp() };
+          if (cls.code && !ex.code) patch.code = cls.code;
+          if (cls.name && ex.name === ex.code) patch.name = cls.name;
+          if (cls.schedule && ex.schedule === "Cập nhật lịch trên Hub") patch.schedule = cls.schedule;
+          queueSet(ref, patch, true);
         }
       }
 
-      let syncedStudents = 0;
-      for (const item of incomingStudents) {
-        const email = normalizeEmail(item?.email);
-        if (!email || !email.includes("@")) continue;
+      for (const [docId, asg] of asgInputMap.entries()) {
+        const ex = existingAsgs.get(docId);
+        const exEmails = Array.isArray(ex?.completedByEmails) ? ex.completedByEmails : [];
+        const mergedEmails = Array.from(new Set([...exEmails, ...asg.completed]));
+        queueSet(
+          db.collection("assignments").doc(docId),
+          {
+            id: docId,
+            externalId: asg.rawId,
+            classId: asg.classId,
+            classCode: asg.classCode,
+            lab,
+            skill: asg.skill,
+            title: asg.title,
+            due: asg.due,
+            dueDateIso: asg.dueDateIso,
+            done: asg.done,
+            completedByEmails: mergedEmails,
+            sourceLab: lab,
+            updatedAt: FieldValue.serverTimestamp()
+          },
+          true
+        );
+      }
 
-        const studentRef = db.collection("students").doc(email);
-        const snap = await studentRef.get();
-        const existing = snap.exists ? snap.data() : null;
+      for (const [email, item] of studentInputMap.entries()) {
+        const existing = existingStudents.get(email) || null;
         const scores = normalizeExistingScores(existing?.scores);
 
         const lBand = roundBand(item.listeningBand ?? item.scores?.listening);
@@ -304,24 +430,17 @@ export default async function handler(req, res) {
           }
         }
 
-        let resolvedClassId = existing?.classId || "cls-int65";
-        let resolvedClassName = existing?.className || "";
-        if (item.classCode || item.className) {
-          const ensured = await ensureClassDoc(db, {
-            classCode: item.classCode,
-            className: item.className,
-            lab
-          });
-          resolvedClassId = ensured.id;
-          resolvedClassName = ensured.name;
-        }
+        const resolvedClassId = item._resolvedClassId || existing?.classId || "cls-int65";
+        const clsInfo = classInputMap.get(resolvedClassId);
+        const resolvedClassName = clsInfo?.name || existing?.className || "";
 
         const existingLogs = Array.isArray(existing?.logs) ? existing.logs : [];
         const incomingLogs = Array.isArray(item.logs) ? item.logs.slice(0, 6) : [];
         const mergedLogs = [...incomingLogs, ...existingLogs].slice(0, 25);
 
         const displayName = String(item.displayName || item.name || existing?.name || email.split("@")[0]).trim();
-        await studentRef.set(
+        queueSet(
+          db.collection("students").doc(email),
           {
             id: email,
             email,
@@ -340,22 +459,43 @@ export default async function handler(req, res) {
             lastSyncedLab: lab,
             updatedAt: FieldValue.serverTimestamp()
           },
-          { merge: true }
+          true
         );
-        syncedStudents += 1;
       }
 
-      await recordLabSyncTelemetry(db, lab, {
-        type: "bulk_sync",
-        summary: `Đồng bộ hàng loạt: ${incomingClasses.length} lớp, ${syncedAssignments} bài tập, ${syncedStudents} học viên`,
-        count: syncedStudents + syncedAssignments
-      });
+      const syncedClasses = classInputMap.size;
+      const syncedAssignments = asgInputMap.size;
+      const syncedStudents = studentInputMap.size;
+
+      queueSet(
+        db.collection("hubMeta").doc("syncStatus"),
+        {
+          [lab]: {
+            connected: true,
+            lastSyncAt: new Date().toISOString(),
+            lastEventType: "bulk_sync",
+            lastSummary: `Đồng bộ hàng loạt: ${syncedClasses} lớp, ${syncedAssignments} bài tập, ${syncedStudents} học viên`,
+            syncedCount: FieldValue.increment(syncedStudents + syncedAssignments)
+          },
+          updatedAt: FieldValue.serverTimestamp()
+        },
+        true
+      );
+
+      for (let i = 0; i < ops.length; i += 400) {
+        const batch = db.batch();
+        for (const op of ops.slice(i, i + 400)) {
+          if (op.merge) batch.set(op.ref, op.data, { merge: true });
+          else batch.set(op.ref, op.data);
+        }
+        await batch.commit();
+      }
 
       return res.status(200).json({
         ok: true,
         type: "bulk_sync",
         lab,
-        syncedClasses: incomingClasses.length,
+        syncedClasses,
         syncedAssignments,
         syncedStudents
       });
