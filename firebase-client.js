@@ -163,7 +163,18 @@ async function initHubCloud() {
     }
 
     async function removeAssignment(asgId) {
+      if (!asgId) return;
       await deleteDoc(doc(db, "assignments", asgId));
+    }
+
+    async function removeStudent(studentId) {
+      if (!studentId) return;
+      await deleteDoc(doc(db, "students", studentId));
+    }
+
+    async function removeClass(classId) {
+      if (!classId) return;
+      await deleteDoc(doc(db, "classes", classId));
     }
 
     async function bootstrapSeedIfEmpty(seed) {
@@ -194,6 +205,8 @@ async function initHubCloud() {
       upsertClass,
       upsertAssignment,
       removeAssignment,
+      removeStudent,
+      removeClass,
       bootstrapSeedIfEmpty,
       normalizeEmail,
       normalizeScores4

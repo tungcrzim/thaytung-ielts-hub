@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Thầy Tùng IELTS — Editorial Glass Hub</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/favicon.png" />
+  <link rel="preload" as="image" href="assets/logo-light.jpg" />
+  <link rel="preload" as="image" href="assets/lab-rl.jpg" />
+  <link rel="preload" as="image" href="assets/lab-wr.jpg" />
+  <link rel="preload" as="image" href="assets/lab-sp.jpg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,14 +18,21 @@
     <div class="orb orb-a"></div>
     <div class="orb orb-b"></div>
     <div class="orb orb-c"></div>
+    <div class="orb orb-d"></div>
   </div>
 
   <!-- Floating Glass Navigation Dock -->
   <div class="dock-wrap">
     <header class="dock glass-panel">
       <button id="brandHome" type="button" class="brand">
-        <span class="brand-title">Thầy Tùng IELTS</span>
-        <span class="brand-tag">Academy Hub</span>
+        <span class="brand-mark" aria-hidden="true">
+          <img class="logo-img logo-light" src="assets/logo-light.jpg" alt="" decoding="async" />
+          <img class="logo-img logo-dark" src="assets/logo-dark.jpg" alt="" decoding="async" />
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Thầy Tùng IELTS</span>
+          <span class="brand-tag">Academy Hub</span>
+        </span>
       </button>
       <div id="topbarRight" class="dock-right"></div>
     </header>
