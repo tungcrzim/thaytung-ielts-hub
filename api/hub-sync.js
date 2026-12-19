@@ -1,12 +1,10 @@
-// Vercel Serverless Function: /api/hub-sync (v3.0 — Full Ecosystem Sync)
-// Syncs ALL data from Reading & Listening, Writing, and Speaking Labs into Hub's Cloud Firestore:
-//  - GET  /api/hub-sync                  -> health check
-//  - POST /api/hub-sync (ping)           -> connection test
-//  - POST /api/hub-sync (class_upsert)   -> sync class created/updated in any Lab
-//  - POST /api/hub-sync (class_join)     -> sync student joining a class by Gmail + classCode
-//  - POST /api/hub-sync (assignment_upsert) -> sync homework created/updated in any Lab
-//  - POST /api/hub-sync (attempt)        -> sync graded test/essay/speaking/homework submission by Gmail
-//  - POST /api/hub-sync (bulk_sync)      -> sync ALL historical classes, assignments, and students at once
+// Vercel Serverless Function: /api/hub-sync (v4.0 — Production Classroom Sync)
+// Key v4.0 upgrades:
+//  - Alias-aware class resolution (supports merged classes via aliasCodes so 3 Labs never duplicate classes)
+//  - Respects classLockedByTeacher & scoresLockedByTeacher flags set by Teacher on Hub
+//  - Untested IELTS skills remain `null` (displayed as "—") instead of fabricating 5.5
+//  - Saves `createdAtIso` on every log & `lastActiveAtIso` for real-time Monday-reset weekly & inactivity KPIs
+//  - Batched Firestore reads/writes (`db.getAll` + `WriteBatch`) so bulk_sync finishes in <1s
 
 import crypto from "node:crypto";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
@@ -42,7 +40,7 @@ function slugifyClassId(codeOrName) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return clean ? `cls-${clean.slice(0, 40)}` : "cls-int65";
+  return clean ? `cls-${clean.slice(0, 40)}` : "";
 }
 
 function sanitizeDocId(raw) {
@@ -53,6 +51,7 @@ function sanitizeDocId(raw) {
 }
 
 function roundBand(val) {
+  if (val === null || val === undefined || val === "") return null;
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return null;
   return Math.round(Math.min(9, Math.max(1, num)) * 2) / 2;
@@ -66,12 +65,12 @@ function makeInitials(name, email) {
 
 function normalizeExistingScores(existingScores) {
   const sc = existingScores || {};
-  const legacyRl = Number(sc.rl || 0);
+  const legacyRl = roundBand(sc.rl);
   return {
-    listening: Number(sc.listening || legacyRl || 5.5),
-    reading: Number(sc.reading || legacyRl || 5.5),
-    writing: Number(sc.writing || sc.wr || 5.5),
-    speaking: Number(sc.speaking || sc.sp || 5.5)
+    listening: roundBand(sc.listening) ?? legacyRl,
+    reading: roundBand(sc.reading) ?? legacyRl,
+    writing: roundBand(sc.writing ?? sc.wr),
+    speaking: roundBand(sc.speaking ?? sc.sp)
   };
 }
 
@@ -95,6 +94,25 @@ function formatDueLabel(dueDateIso, fallbackDue) {
   }
 }
 
+async function loadClassDirectory(db) {
+  const snap = await db.collection("classes").get();
+  const byId = new Map();
+  const byCode = new Map();
+  for (const d of snap.docs) {
+    const data = { id: d.id, ...(d.data() || {}) };
+    byId.set(d.id, data);
+    const primary = normalizeClassCode(data.code);
+    if (primary) byCode.set(primary, data);
+    if (Array.isArray(data.aliasCodes)) {
+      for (const al of data.aliasCodes) {
+        const norm = normalizeClassCode(al);
+        if (norm) byCode.set(norm, data);
+      }
+    }
+  }
+  return { byId, byCode };
+}
+
 async function recordLabSyncTelemetry(db, lab, info) {
   const nowIso = new Date().toISOString();
   await db.collection("hubMeta").doc("syncStatus").set(
@@ -112,15 +130,27 @@ async function recordLabSyncTelemetry(db, lab, info) {
   );
 }
 
-async function ensureClassDoc(db, { classCode, className, lab, schedule, meetUrl, classroomUrl, targetBand }) {
+async function ensureClassDoc(db, dir, { classCode, className, lab, schedule, meetUrl, classroomUrl, targetBand }) {
   const code = normalizeClassCode(classCode);
+  const existingByCode = code ? dir.byCode.get(code) : null;
+  if (existingByCode) {
+    return {
+      id: existingByCode.id,
+      code: existingByCode.code || code,
+      name: existingByCode.name || className || code
+    };
+  }
+
   const id = slugifyClassId(code || className);
+  if (!id) return { id: "", code: "", name: "" };
+
+  const existingById = dir.byId.get(id);
   const ref = db.collection("classes").doc(id);
-  const snap = await ref.get();
-  if (!snap.exists) {
-    await ref.set({
+  if (!existingById) {
+    const docData = {
       id,
       code: code || id.replace(/^cls-/, "").toUpperCase(),
+      aliasCodes: [],
       name: String(className || code || "Lớp học mới").trim(),
       schedule: String(schedule || "Cập nhật lịch trên Hub"),
       nextSession: "Xem trên Google Classroom",
@@ -130,23 +160,31 @@ async function ensureClassDoc(db, { classCode, className, lab, schedule, meetUrl
       syncedFrom: lab,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
-    });
-  } else {
-    const patch = { updatedAt: FieldValue.serverTimestamp() };
-    if (code && !snap.data()?.code) patch.code = code;
-    if (className && snap.data()?.name === snap.data()?.code) patch.name = String(className).trim();
-    if (schedule && snap.data()?.schedule === "Cập nhật lịch trên Hub") patch.schedule = String(schedule);
-    await ref.set(patch, { merge: true });
+    };
+    await ref.set(docData);
+    dir.byId.set(id, docData);
+    if (docData.code) dir.byCode.set(normalizeClassCode(docData.code), docData);
+    return { id, code: docData.code, name: docData.name };
   }
-  return { id, code: code || snap.data()?.code || "", name: String(className || snap.data()?.name || code) };
+
+  const patch = { updatedAt: FieldValue.serverTimestamp() };
+  if (code && !existingById.code) patch.code = code;
+  if (className && existingById.name === existingById.code) patch.name = String(className).trim();
+  if (schedule && existingById.schedule === "Cập nhật lịch trên Hub") patch.schedule = String(schedule);
+  await ref.set(patch, { merge: true });
+  return {
+    id,
+    code: code || existingById.code || "",
+    name: String(existingById.name || className || code)
+  };
 }
 
-async function upsertAssignmentDoc(db, lab, item) {
+async function upsertAssignmentDoc(db, dir, lab, item) {
   const rawId = item.assignmentId || item.id || `${Date.now()}`;
   const docId = sanitizeDocId(`${lab}_${rawId}`);
-  let classId = "cls-int65";
+  let classId = "";
   if (item.classCode || item.className) {
-    const cls = await ensureClassDoc(db, {
+    const cls = await ensureClassDoc(db, dir, {
       classCode: item.classCode,
       className: item.className,
       lab
@@ -197,7 +235,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       service: "thaytung-ielts-hub-sync",
-      version: "3.1",
+      version: "4.0",
       configured: Boolean(process.env.HUB_SYNC_SECRET && process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
     });
   }
@@ -225,12 +263,14 @@ export default async function handler(req, res) {
     // 1. Ping
     if (type === "ping") {
       await recordLabSyncTelemetry(db, lab, { type: "ping", summary: "Kiểm tra kết nối thành công", count: 0 });
-      return res.status(200).json({ ok: true, pong: true, lab, version: "3.1", serverTime: new Date().toISOString() });
+      return res.status(200).json({ ok: true, pong: true, lab, version: "4.0", serverTime: new Date().toISOString() });
     }
+
+    const dir = await loadClassDirectory(db);
 
     // 2. Class Created / Updated
     if (type === "class_upsert") {
-      const ensured = await ensureClassDoc(db, {
+      const ensured = await ensureClassDoc(db, dir, {
         classCode: body.classCode || body.code,
         className: body.className || body.name,
         lab,
@@ -245,21 +285,21 @@ export default async function handler(req, res) {
 
     // 3. Homework Assignment Created / Updated
     if (type === "assignment_upsert") {
-      const savedAsg = await upsertAssignmentDoc(db, lab, body);
+      const savedAsg = await upsertAssignmentDoc(db, dir, lab, body);
       await recordLabSyncTelemetry(db, lab, { type, summary: `Bài tập mới: ${body.title || savedAsg.id}`, count: 1 });
       return res.status(200).json({ ok: true, type, lab, assignment: savedAsg });
     }
 
-    // 4. Bulk Sync (Batched: 1 parallel getAll + 1 batch.commit -> finishes in <1s!)
+    // 4. Bulk Sync (Batched, alias-aware, lock-respecting, <1s execution)
     if (type === "bulk_sync") {
       const incomingClasses = Array.isArray(body.classes) ? body.classes.slice(0, 60) : [];
       const incomingAssignments = Array.isArray(body.assignments) ? body.assignments.slice(0, 150) : [];
       const incomingStudents = Array.isArray(body.students) ? body.students.slice(0, 250) : [];
+      const nowIso = new Date().toISOString();
 
       const batchGetMap = async (refs) => {
         const out = new Map();
         if (!refs.length) return out;
-        // Firestore getAll supports up to ~100 refs cleanly per chunk
         for (let i = 0; i < refs.length; i += 100) {
           const snaps = await db.getAll(...refs.slice(i, i + 100));
           for (const snap of snaps) {
@@ -269,13 +309,30 @@ export default async function handler(req, res) {
         return out;
       };
 
-      // Step A: Collect deduplicated classes, assignments, and students in memory
       const classInputMap = new Map();
       const registerClass = (raw) => {
         const code = normalizeClassCode(raw?.classCode || raw?.code);
         const name = String(raw?.className || raw?.name || "").trim();
-        if (!code && !name) return null;
+        if (!code && !name) return "";
+        // Respect existing class alias mapping first!
+        const aliasHit = code ? dir.byCode.get(code) : null;
+        if (aliasHit) {
+          if (!classInputMap.has(aliasHit.id)) {
+            classInputMap.set(aliasHit.id, {
+              id: aliasHit.id,
+              code: aliasHit.code || code,
+              name: aliasHit.name || name || code,
+              schedule: aliasHit.schedule || raw?.schedule || "",
+              meetUrl: aliasHit.meetUrl || raw?.meetUrl || "",
+              classroomUrl: aliasHit.classroomUrl || raw?.classroomUrl || "",
+              targetBand: Number(aliasHit.targetBand || raw?.targetBand || 6.5),
+              existsAlready: true
+            });
+          }
+          return aliasHit.id;
+        }
         const id = slugifyClassId(code || name);
+        if (!id) return "";
         const prev = classInputMap.get(id) || {};
         classInputMap.set(id, {
           id,
@@ -284,7 +341,8 @@ export default async function handler(req, res) {
           schedule: raw?.schedule || prev.schedule || "",
           meetUrl: raw?.meetUrl || prev.meetUrl || "",
           classroomUrl: raw?.classroomUrl || prev.classroomUrl || "",
-          targetBand: Number(raw?.targetBand || prev.targetBand || 6.5)
+          targetBand: Number(raw?.targetBand || prev.targetBand || 6.5),
+          existsAlready: dir.byId.has(id)
         });
         return id;
       };
@@ -296,7 +354,7 @@ export default async function handler(req, res) {
         if (!asg?.title) continue;
         const rawId = asg.assignmentId || asg.id || `${Date.now()}_${asgInputMap.size}`;
         const docId = sanitizeDocId(`${lab}_${rawId}`);
-        const classId = registerClass(asg) || (asg.classId ? slugifyClassId(asg.classId) : "cls-int65");
+        const classId = registerClass(asg) || (asg.classId ? slugifyClassId(asg.classId) : "");
         const completed = Array.isArray(asg.completedByEmails)
           ? asg.completedByEmails.map(normalizeEmail).filter((e) => e.includes("@"))
           : [];
@@ -323,7 +381,6 @@ export default async function handler(req, res) {
         if (!prev) {
           studentInputMap.set(email, { ...item, email, _resolvedClassId: classId });
         } else {
-          // Merge duplicate emails across classes in the same bulk payload
           studentInputMap.set(email, {
             ...prev,
             ...item,
@@ -335,28 +392,24 @@ export default async function handler(req, res) {
             writingBand: item.writingBand ?? prev.writingBand,
             speakingBand: item.speakingBand ?? prev.speakingBand,
             band: item.band ?? prev.band,
-            logs: [...(Array.isArray(item.logs) ? item.logs : []), ...(Array.isArray(prev.logs) ? prev.logs : [])].slice(0, 6)
+            logs: [...(Array.isArray(item.logs) ? item.logs : []), ...(Array.isArray(prev.logs) ? prev.logs : [])].slice(0, 8)
           });
         }
       }
 
-      // Step B: Fetch ALL existing docs in 1 parallel round-trip
-      const classRefs = Array.from(classInputMap.keys()).map((id) => db.collection("classes").doc(id));
       const asgRefs = Array.from(asgInputMap.keys()).map((id) => db.collection("assignments").doc(id));
       const studentRefs = Array.from(studentInputMap.keys()).map((email) => db.collection("students").doc(email));
 
-      const [existingClasses, existingAsgs, existingStudents] = await Promise.all([
-        batchGetMap(classRefs),
+      const [existingAsgs, existingStudents] = await Promise.all([
         batchGetMap(asgRefs),
         batchGetMap(studentRefs)
       ]);
 
-      // Step C: Build batched writes (chunked at 400 ops per commit)
       const ops = [];
       const queueSet = (ref, data, merge = true) => ops.push({ ref, data, merge });
 
       for (const [id, cls] of classInputMap.entries()) {
-        const ex = existingClasses.get(id);
+        const ex = dir.byId.get(id);
         const ref = db.collection("classes").doc(id);
         if (!ex) {
           queueSet(
@@ -364,6 +417,7 @@ export default async function handler(req, res) {
             {
               id,
               code: cls.code,
+              aliasCodes: [],
               name: cls.name,
               schedule: cls.schedule || "Cập nhật lịch trên Hub",
               nextSession: "Xem trên Google Classroom",
@@ -394,8 +448,8 @@ export default async function handler(req, res) {
           {
             id: docId,
             externalId: asg.rawId,
-            classId: asg.classId,
-            classCode: asg.classCode,
+            classId: asg.classId || ex?.classId || "",
+            classCode: asg.classCode || ex?.classCode || "",
             lab,
             skill: asg.skill,
             title: asg.title,
@@ -414,29 +468,37 @@ export default async function handler(req, res) {
         const existing = existingStudents.get(email) || null;
         const scores = normalizeExistingScores(existing?.scores);
 
-        const lBand = roundBand(item.listeningBand ?? item.scores?.listening);
-        const rBand = roundBand(item.readingBand ?? item.scores?.reading);
-        const wBand = roundBand(item.writingBand ?? item.scores?.writing ?? (lab === "wr" ? item.band : null));
-        const sBand = roundBand(item.speakingBand ?? item.scores?.speaking ?? (lab === "sp" ? item.band : null));
-        if (lBand !== null) scores.listening = lBand;
-        if (rBand !== null) scores.reading = rBand;
-        if (wBand !== null) scores.writing = wBand;
-        if (sBand !== null) scores.speaking = sBand;
-        if (lab === "rl" && lBand === null && rBand === null) {
-          const fallback = roundBand(item.band);
-          if (fallback !== null) {
-            scores.reading = fallback;
-            scores.listening = fallback;
+        // Only update skill bands if NOT manually locked by Teacher
+        if (!existing?.scoresLockedByTeacher) {
+          const lBand = roundBand(item.listeningBand ?? item.scores?.listening);
+          const rBand = roundBand(item.readingBand ?? item.scores?.reading);
+          const wBand = roundBand(item.writingBand ?? item.scores?.writing ?? (lab === "wr" ? item.band : null));
+          const sBand = roundBand(item.speakingBand ?? item.scores?.speaking ?? (lab === "sp" ? item.band : null));
+          if (lBand !== null) scores.listening = lBand;
+          if (rBand !== null) scores.reading = rBand;
+          if (wBand !== null) scores.writing = wBand;
+          if (sBand !== null) scores.speaking = sBand;
+          if (lab === "rl" && lBand === null && rBand === null) {
+            const fallback = roundBand(item.band);
+            if (fallback !== null) {
+              scores.reading = fallback;
+              scores.listening = fallback;
+            }
           }
         }
 
-        const resolvedClassId = item._resolvedClassId || existing?.classId || "cls-int65";
-        const clsInfo = classInputMap.get(resolvedClassId);
+        // Respect Teacher class lock OR keep existing valid class so 3 Labs don't hijack each other
+        const hasValidExistingClass = Boolean(existing?.classId && dir.byId.has(existing.classId));
+        const keepExistingClass = Boolean(existing?.classLockedByTeacher) || hasValidExistingClass;
+        const resolvedClassId = keepExistingClass ? existing.classId : (item._resolvedClassId || existing?.classId || "");
+        const clsInfo = classInputMap.get(resolvedClassId) || dir.byId.get(resolvedClassId);
         const resolvedClassName = clsInfo?.name || existing?.className || "";
 
         const existingLogs = Array.isArray(existing?.logs) ? existing.logs : [];
-        const incomingLogs = Array.isArray(item.logs) ? item.logs.slice(0, 6) : [];
-        const mergedLogs = [...incomingLogs, ...existingLogs].slice(0, 25);
+        const incomingLogs = Array.isArray(item.logs)
+          ? item.logs.slice(0, 6).map((lg) => ({ ...lg, lab: lg.lab || lab, createdAtIso: lg.createdAtIso || nowIso }))
+          : [];
+        const mergedLogs = [...incomingLogs, ...existingLogs].slice(0, 30);
 
         const displayName = String(item.displayName || item.name || existing?.name || email.split("@")[0]).trim();
         queueSet(
@@ -448,15 +510,15 @@ export default async function handler(req, res) {
             initials: existing?.initials || makeInitials(displayName, email),
             classId: resolvedClassId,
             className: resolvedClassName,
-            target: Number(item.targetBand || existing?.target || 6.5),
+            target: Number(existing?.target || item.targetBand || clsInfo?.targetBand || 6.5),
             weekDone: Math.max(Number(existing?.weekDone || 0), Number(item.weekDone || 0)),
-            weekGoal: Number(existing?.weekGoal || 5),
+            weekGoal: Number(existing?.weekGoal || 3),
             streak: Math.max(Number(existing?.streak || 0), Number(item.streak || 0)),
-            inactive: existing?.inactive ?? 0,
             scores,
             note: String(item.teacherNote || existing?.note || "Đã đồng bộ dữ liệu từ phòng Lab."),
             logs: mergedLogs,
             lastSyncedLab: lab,
+            lastActiveAtIso: item.lastActiveAtIso || existing?.lastActiveAtIso || nowIso,
             updatedAt: FieldValue.serverTimestamp()
           },
           true
@@ -472,7 +534,7 @@ export default async function handler(req, res) {
         {
           [lab]: {
             connected: true,
-            lastSyncAt: new Date().toISOString(),
+            lastSyncAt: nowIso,
             lastEventType: "bulk_sync",
             lastSummary: `Đồng bộ hàng loạt: ${syncedClasses} lớp, ${syncedAssignments} bài tập, ${syncedStudents} học viên`,
             syncedCount: FieldValue.increment(syncedStudents + syncedAssignments)
@@ -507,6 +569,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Valid student email is required" });
     }
 
+    const nowIso = new Date().toISOString();
     const studentRef = db.collection("students").doc(email);
     const existingSnap = await studentRef.get();
     const existing = existingSnap.exists ? existingSnap.data() : null;
@@ -514,26 +577,31 @@ export default async function handler(req, res) {
     const displayName = String(body.displayName || existing?.name || email.split("@")[0]).trim();
     const scores = normalizeExistingScores(existing?.scores);
 
-    let resolvedClassId = existing?.classId || "cls-int65";
+    const hasValidExistingClass = Boolean(existing?.classId && dir.byId.has(existing.classId));
+    let resolvedClassId = existing?.classId || "";
     let resolvedClassName = existing?.className || "";
-    if (body.classCode || body.className) {
-      const ensured = await ensureClassDoc(db, {
+    if ((body.classCode || body.className) && !existing?.classLockedByTeacher && (!hasValidExistingClass || type === "class_join")) {
+      const ensured = await ensureClassDoc(db, dir, {
         classCode: body.classCode,
         className: body.className,
         lab
       });
-      resolvedClassId = ensured.id;
-      resolvedClassName = ensured.name;
+      if (ensured.id) {
+        resolvedClassId = ensured.id;
+        resolvedClassName = ensured.name;
+      }
     }
 
     const logs = Array.isArray(existing?.logs) ? [...existing.logs] : [];
     let weekDone = Number(existing?.weekDone || 0);
-    let summaryText = `${displayName} tham gia lớp ${resolvedClassName || resolvedClassId}`;
+    let summaryText = `${displayName} tham gia lớp ${resolvedClassName || resolvedClassId || "mới"}`;
 
     if (type === "attempt") {
       const skillKey = resolveSkillKey(lab, body.skill);
       const band = roundBand(body.band);
-      if (band !== null) scores[skillKey] = band;
+      if (band !== null && !existing?.scoresLockedByTeacher) {
+        scores[skillKey] = band;
+      }
       weekDone += 1;
       const nowLabel = new Date().toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
       const title = String(body.title || "Bài luyện mới").slice(0, 120);
@@ -543,12 +611,13 @@ export default async function handler(req, res) {
         title,
         band: band ?? scores[skillKey],
         date: nowLabel,
+        createdAtIso: nowIso,
         note: String(body.note || "").slice(0, 260),
         source: lab
       });
-      summaryText = `${displayName} · ${title} (Band ${(band ?? scores[skillKey]).toFixed(1)})`;
+      const shownBand = band ?? scores[skillKey];
+      summaryText = `${displayName} · ${title}${shownBand !== null ? ` (Band ${shownBand.toFixed(1)})` : ""}`;
 
-      // If this attempt corresponds to a synced homework assignment, mark it completed for this student's email!
       if (body.assignmentId) {
         const asgDocId = sanitizeDocId(`${lab}_${body.assignmentId}`);
         const asgRef = db.collection("assignments").doc(asgDocId);
@@ -572,14 +641,14 @@ export default async function handler(req, res) {
         className: resolvedClassName,
         target: Number(existing?.target || 6.5),
         weekDone,
-        weekGoal: Number(existing?.weekGoal || 5),
+        weekGoal: Number(existing?.weekGoal || 3),
         streak: Math.max(1, Number(existing?.streak || 0)),
-        inactive: 0,
         scores,
         note: String(body.teacherFeedback || existing?.note || "Dữ liệu đã đồng bộ tự động từ phòng Lab."),
-        logs: logs.slice(0, 25),
+        logs: logs.slice(0, 30),
         lastSyncedLab: lab,
         lastActiveAt: FieldValue.serverTimestamp(),
+        lastActiveAtIso: nowIso,
         updatedAt: FieldValue.serverTimestamp()
       },
       { merge: true }
