@@ -1,6 +1,6 @@
 (function () {
   const CFG = window.THAYTUNG_HUB_CONFIG;
-  const STORAGE_KEY = "thaytung_editorial_glass_v3";
+  const STORAGE_KEY = "thaytung_editorial_glass_v4";
   const THEME_KEY = "thaytung_editorial_theme";
 
   const DEMO_STUDENT_EMAILS = new Set([
@@ -14,10 +14,13 @@
   const DEMO_CLASS_IDS = new Set(["cls-int65", "cls-fnd55"]);
   const DEMO_ASSIGNMENT_IDS = new Set(["a1", "a2", "a3"]);
 
+  const hoursAgoIso = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  const daysAgoIso = (d) => new Date(Date.now() - d * 86400000).toISOString();
+
   const SEED = {
     signedIn: true,
     session: {
-      role: "student",
+      role: "teacher",
       realRole: "teacher",
       studentId: "st-1",
       teacherName: "Thầy Tùng",
@@ -30,6 +33,7 @@
       {
         id: "cls-int65",
         code: "INT65",
+        aliasCodes: [],
         name: "Intensive 6.5+",
         schedule: "T3 & T5 · 19:30",
         nextSession: "Tối nay · 19:30",
@@ -39,6 +43,7 @@
       {
         id: "cls-fnd55",
         code: "FND55",
+        aliasCodes: [],
         name: "Foundation 5.5",
         schedule: "T2 & T4 · 19:00",
         nextSession: "Thứ 2 · 19:00",
@@ -53,7 +58,8 @@
         lab: "wr",
         title: "Task 2 — Remote Work & Productivity",
         due: "T5 · 23:59",
-        done: false,
+        dueDateIso: new Date(Date.now() + 2 * 86400000).toISOString(),
+        archived: false,
         completedByEmails: ["quocbao.tran99@gmail.com", "duchuy.pham@gmail.com"]
       },
       {
@@ -61,17 +67,19 @@
         classId: "cls-int65",
         lab: "sp",
         title: "Part 2 — Describe a Useful Skill",
-        due: "T7 · 22:00",
-        done: false,
-        completedByEmails: ["quocbao.tran99@gmail.com"]
+        due: "Quá hạn 2 ngày",
+        dueDateIso: daysAgoIso(2),
+        archived: false,
+        completedByEmails: ["quocbao.tran99@gmail.com", "minhanh.ielts@gmail.com"]
       },
       {
         id: "a3",
         classId: "cls-int65",
         lab: "rl",
         title: "Cambridge Academic #4 (Reading)",
-        due: "T2 · 21:00",
-        done: false,
+        due: "Quá hạn 4 ngày",
+        dueDateIso: daysAgoIso(4),
+        archived: false,
         completedByEmails: ["minhanh.ielts@gmail.com", "quocbao.tran99@gmail.com", "duchuy.pham@gmail.com"]
       }
     ],
@@ -83,15 +91,13 @@
         email: "minhanh.ielts@gmail.com",
         classId: "cls-int65",
         target: 7.0,
-        weekDone: 4,
-        weekGoal: 5,
-        streak: 6,
-        inactive: 0,
-        scores: { listening: 7.5, reading: 7.0, writing: 6.0, speaking: 6.5 },
+        weekGoal: 3,
+        lastActiveAtIso: hoursAgoIso(18),
+        scores: { listening: 7.5, reading: 7.0, writing: 6.0, speaking: null },
         note: "Listening & Reading rất chắc! Tối nay lên Meet thầy chữa kỹ Body 2 Writing nhé.",
         logs: [
-          { lab: "wr", skill: "writing", title: "Task 2: Technology", band: 6.0, date: "Hôm qua", note: "TR 6.0 · CC 6.0 · LR 6.5 · GRA 6.0" },
-          { lab: "rl", skill: "reading", title: "Academic Reading #4", band: 7.0, date: "2 ngày trước", note: "31/40 câu đúng" }
+          { lab: "wr", skill: "writing", title: "Task 2: Technology", band: 6.0, date: "Hôm qua", createdAtIso: hoursAgoIso(18), note: "TR 6.0 · CC 6.0 · LR 6.5 · GRA 6.0" },
+          { lab: "rl", skill: "reading", title: "Academic Reading #4", band: 7.0, date: "2 ngày trước", createdAtIso: daysAgoIso(2), note: "31/40 câu đúng" }
         ]
       },
       {
@@ -101,16 +107,14 @@
         email: "quocbao.tran99@gmail.com",
         classId: "cls-int65",
         target: 7.0,
-        weekDone: 5,
-        weekGoal: 5,
-        streak: 9,
-        inactive: 0,
+        weekGoal: 3,
+        lastActiveAtIso: hoursAgoIso(5),
         scores: { listening: 7.5, reading: 7.5, writing: 6.5, speaking: 7.0 },
         note: "Tiến độ xuất sắc! Chuyển sang nhóm đề Band 7.5+.",
         logs: [
-          { lab: "sp", skill: "speaking", title: "Speaking Mock #4", band: 7.0, date: "Hôm nay", note: "FC 7.0 · LR 7.0 · GRA 6.5 · P 7.5" },
-          { lab: "wr", skill: "writing", title: "Task 2: Remote Work", band: 6.5, date: "Hôm qua", note: "TR 6.5 · CC 6.5 · LR 6.5 · GRA 6.5" },
-          { lab: "rl", skill: "listening", title: "Listening Full Test #2", band: 7.5, date: "3 ngày trước", note: "34/40 câu đúng" }
+          { lab: "sp", skill: "speaking", title: "Speaking Mock #4", band: 7.0, date: "Hôm nay", createdAtIso: hoursAgoIso(5), note: "FC 7.0 · LR 7.0 · GRA 6.5 · P 7.5" },
+          { lab: "wr", skill: "writing", title: "Task 2: Remote Work", band: 6.5, date: "Hôm qua", createdAtIso: hoursAgoIso(22), note: "TR 6.5 · CC 6.5 · LR 6.5 · GRA 6.5" },
+          { lab: "rl", skill: "listening", title: "Listening Full Test #2", band: 7.5, date: "2 ngày trước", createdAtIso: daysAgoIso(2), note: "34/40 câu đúng" }
         ]
       },
       {
@@ -120,13 +124,11 @@
         email: "thaovy.le2004@gmail.com",
         classId: "cls-int65",
         target: 6.5,
-        weekDone: 1,
-        weekGoal: 5,
-        streak: 0,
-        inactive: 5,
-        scores: { listening: 6.0, reading: 6.0, writing: 5.5, speaking: 5.5 },
-        note: "5 ngày chưa nộp bài — nhắc trên Classroom.",
-        logs: [{ lab: "wr", skill: "writing", title: "Task 1: Line Graph", band: 5.5, date: "5 ngày trước", note: "TR 5.5 · CC 5.5 · LR 5.5 · GRA 5.5" }]
+        weekGoal: 3,
+        lastActiveAtIso: daysAgoIso(7),
+        scores: { listening: null, reading: null, writing: 5.5, speaking: null },
+        note: "Chưa nộp 2 bài quá hạn — nhắc em trên Zalo/Classroom.",
+        logs: [{ lab: "wr", skill: "writing", title: "Task 1: Line Graph", band: 5.5, date: "7 ngày trước", createdAtIso: daysAgoIso(7), note: "TR 5.5 · CC 5.5 · LR 5.5 · GRA 5.5" }]
       },
       {
         id: "st-4",
@@ -135,15 +137,13 @@
         email: "duchuy.pham@gmail.com",
         classId: "cls-int65",
         target: 6.5,
-        weekDone: 3,
-        weekGoal: 5,
-        streak: 3,
-        inactive: 1,
-        scores: { listening: 6.5, reading: 6.0, writing: 6.0, speaking: 6.0 },
+        weekGoal: 3,
+        lastActiveAtIso: daysAgoIso(1),
+        scores: { listening: 6.5, reading: 6.0, writing: 6.0, speaking: null },
         note: "Tăng tốc Passage 3 trên Reading & Listening.",
         logs: [
-          { lab: "rl", skill: "reading", title: "Cambridge Academic #4", band: 6.0, date: "Hôm qua", note: "25/40 câu đúng" },
-          { lab: "wr", skill: "writing", title: "Task 2: Remote Work", band: 6.0, date: "2 ngày trước", note: "TR 6.0 · CC 6.0 · LR 6.0 · GRA 6.0" }
+          { lab: "rl", skill: "reading", title: "Cambridge Academic #4", band: 6.0, date: "Hôm qua", createdAtIso: daysAgoIso(1), note: "25/40 câu đúng" },
+          { lab: "wr", skill: "writing", title: "Task 2: Remote Work", band: 6.0, date: "2 ngày trước", createdAtIso: daysAgoIso(2), note: "TR 6.0 · CC 6.0 · LR 6.0 · GRA 6.0" }
         ]
       },
       {
@@ -153,13 +153,11 @@
         email: "hoangyen.vo@gmail.com",
         classId: "cls-fnd55",
         target: 6.0,
-        weekDone: 4,
-        weekGoal: 4,
-        streak: 4,
-        inactive: 0,
-        scores: { listening: 6.0, reading: 5.5, writing: 5.5, speaking: 6.0 },
+        weekGoal: 3,
+        lastActiveAtIso: hoursAgoIso(14),
+        scores: { listening: null, reading: null, writing: 5.5, speaking: 6.0 },
         note: "Phát âm tiến bộ rõ.",
-        logs: [{ lab: "sp", skill: "speaking", title: "Part 1: Daily Routine", band: 6.0, date: "Hôm qua", note: "FC 6.0 · LR 6.0 · GRA 5.5 · P 6.5" }]
+        logs: [{ lab: "sp", skill: "speaking", title: "Part 1: Daily Routine", band: 6.0, date: "Hôm qua", createdAtIso: hoursAgoIso(14), note: "FC 6.0 · LR 6.0 · GRA 5.5 · P 6.5" }]
       },
       {
         id: "st-6",
@@ -168,25 +166,30 @@
         email: "minhkhoi.dang@gmail.com",
         classId: "cls-fnd55",
         target: 6.0,
-        weekDone: 0,
-        weekGoal: 4,
-        streak: 0,
-        inactive: 6,
-        scores: { listening: 5.0, reading: 5.0, writing: 5.0, speaking: 5.0 },
+        weekGoal: 3,
+        lastActiveAtIso: daysAgoIso(8),
+        scores: { listening: null, reading: null, writing: null, speaking: null },
         note: "Hẹn 15 phút Google Meet kèm lại nền tảng.",
         logs: []
       }
     ]
   };
 
+  function cleanBand(v) {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.round(Math.min(9, Math.max(1, n)) * 2) / 2;
+  }
+
   function normScores(sc) {
     const s = sc || {};
-    const legRl = Number(s.rl || 0);
+    const legRl = cleanBand(s.rl);
     return {
-      listening: Number(s.listening || legRl || 5.5),
-      reading: Number(s.reading || legRl || 5.5),
-      writing: Number(s.writing || s.wr || 5.5),
-      speaking: Number(s.speaking || s.sp || 5.5)
+      listening: cleanBand(s.listening) ?? legRl,
+      reading: cleanBand(s.reading) ?? legRl,
+      writing: cleanBand(s.writing ?? s.wr),
+      speaking: cleanBand(s.speaking ?? s.sp)
     };
   }
 
@@ -210,14 +213,17 @@
     cls: "all",
     status: "all",
     q: "",
-    sortKey: "overall", // overall | listening | reading | writing | speaking | status | name
+    sortKey: "overall",
     sortDir: "desc",
     asgCls: "all",
     asgLab: "all",
+    asgArchiveView: "active", // active | archived
     expandedAsgId: null,
     studentAsgFilter: "pending", // pending | done | all
     cloudUser: null,
     cloudBooting: false,
+    needsClassCode: false,
+    pendingStudent: null,
     previewAsStudent: false,
     apiHealth: null,
     lastTabRect: null
@@ -226,10 +232,89 @@
   const cloud = () => window.HubCloud || { enabled: false, mode: "demo" };
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const rb = (n) => Math.round(n * 2) / 2;
+  const fmtBand = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(1));
+  const normalizeCode = (c) => String(c || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+
+  // Averages ONLY the IELTS skills that actually have a real score (never fabricates 5.5)
   const overall4 = (sc) => {
     const s = normScores(sc);
-    return rb((s.listening + s.reading + s.writing + s.speaking) / 4);
+    const vals = [s.listening, s.reading, s.writing, s.speaking].filter((v) => v !== null);
+    if (!vals.length) return null;
+    return rb(vals.reduce((a, b) => a + b, 0) / vals.length);
   };
+
+  // Real-time Monday 00:00 start of current week
+  function startOfCurrentWeekMs() {
+    const d = new Date();
+    const day = d.getDay(); // 0=Sun, 1=Mon...
+    const diffToMon = (day + 6) % 7;
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - diffToMon);
+    return d.getTime();
+  }
+
+  function parseTsMs(val) {
+    if (!val) return null;
+    if (typeof val === "number") return val;
+    if (typeof val === "string") {
+      const t = Date.parse(val);
+      return Number.isNaN(t) ? null : t;
+    }
+    if (typeof val.toMillis === "function") return val.toMillis();
+    if (typeof val.seconds === "number") return val.seconds * 1000;
+    return null;
+  }
+
+  function getWeekDoneReal(s) {
+    const logs = Array.isArray(s?.logs) ? s.logs : [];
+    const datedLogs = logs.filter((lg) => parseTsMs(lg.createdAtIso));
+    if (datedLogs.length) {
+      const mon = startOfCurrentWeekMs();
+      return datedLogs.filter((lg) => parseTsMs(lg.createdAtIso) >= mon).length;
+    }
+    return Number(s?.weekDone || 0);
+  }
+
+  function getInactiveDaysReal(s) {
+    const candidates = [
+      parseTsMs(s?.lastActiveAtIso),
+      parseTsMs(s?.lastActiveAt),
+      ...(Array.isArray(s?.logs) ? s.logs.map((lg) => parseTsMs(lg.createdAtIso)) : [])
+    ].filter((t) => typeof t === "number" && t > 0);
+    if (candidates.length) {
+      const latest = Math.max(...candidates);
+      return Math.max(0, Math.floor((Date.now() - latest) / 86400000));
+    }
+    return typeof s?.inactive === "number" ? s.inactive : 0;
+  }
+
+  function isAsgOverdue(a) {
+    const ms = parseTsMs(a?.dueDateIso);
+    return Boolean(ms && ms < Date.now());
+  }
+
+  function getOverdueUnsubmitted(s) {
+    if (!s?.classId) return [];
+    return store.assignments.filter(
+      (a) => !a.archived && a.classId === s.classId && isAsgOverdue(a) && !isAsgDone(a, s.email)
+    );
+  }
+
+  // Real-time Attention rule: >5 days inactive OR >=2 overdue unsubmitted homework assignments
+  function getAttentionReason(s) {
+    const overdue = getOverdueUnsubmitted(s).length;
+    const inactiveDays = getInactiveDaysReal(s);
+    if (overdue >= 2) return `${overdue} bài quá hạn chưa nộp`;
+    if (inactiveDays > 5) return `${inactiveDays} ngày chưa nộp bài`;
+    return "";
+  }
+  const isAttn = (s) => Boolean(getAttentionReason(s));
+
+  const isAsgDone = (a, email) => {
+    const em = String(email || "").trim().toLowerCase();
+    return Boolean(a?.done) || (Boolean(em) && Array.isArray(a?.completedByEmails) && a.completedByEmails.includes(em));
+  };
+
   const getSt = () => {
     if (ui.previewAsStudent) {
       return (
@@ -237,12 +322,10 @@
           id: "preview",
           name: "Học viên mẫu (Xem thử)",
           email: "student.preview@gmail.com",
-          classId: store.classes[0]?.id || "cls-int65",
+          classId: store.classes[0]?.id || "",
           target: 7.0,
-          weekDone: 3,
-          weekGoal: 5,
-          streak: 4,
-          scores: { listening: 7.0, reading: 6.5, writing: 6.0, speaking: 6.5 },
+          weekGoal: 3,
+          scores: { listening: 7.0, reading: 6.5, writing: 6.0, speaking: null },
           note: "Đây là góc nhìn mô phỏng màn hình Học viên dành cho Giáo viên kiểm tra nhanh.",
           logs: []
         }
@@ -250,22 +333,12 @@
     }
     return store.students.find((s) => s.id === store.session.studentId) || store.students[0];
   };
+
   const getCls = (id) =>
     store.classes.find((c) => c.id === id) ||
-    store.classes[0] || {
-      id: "default",
-      code: "IELTS",
-      name: "Lớp chung",
-      schedule: "",
-      nextSession: "",
-      meetUrl: "https://meet.google.com/",
-      classroomUrl: "https://classroom.google.com/"
-    };
-  const isAttn = (s) => (s.inactive || 0) >= 4 || (s.weekDone || 0) / Math.max(1, s.weekGoal || 5) < 0.4;
-  const isAsgDone = (a, email) => {
-    const em = String(email || "").trim().toLowerCase();
-    return Boolean(a?.done) || (Boolean(em) && Array.isArray(a?.completedByEmails) && a.completedByEmails.includes(em));
-  };
+    (id
+      ? { id, code: "", name: "Chưa xếp lớp", schedule: "Liên hệ Thầy Tùng", nextSession: "—", meetUrl: "https://meet.google.com/", classroomUrl: "https://classroom.google.com/" }
+      : { id: "", code: "", name: "Chưa xếp lớp", schedule: "—", nextSession: "—", meetUrl: "https://meet.google.com/", classroomUrl: "https://classroom.google.com/" });
 
   function getStudentSyncedLabs(s) {
     const set = new Set();
@@ -354,11 +427,7 @@
         card.style.setProperty("--ty", `${cty.toFixed(2)}px`);
         card.style.setProperty("--mx", `${cmx.toFixed(1)}px`);
         card.style.setProperty("--my", `${cmy.toFixed(1)}px`);
-        const settled =
-          !active &&
-          Math.abs(crx) < 0.03 &&
-          Math.abs(cry) < 0.03 &&
-          Math.abs(cty) < 0.05;
+        const settled = !active && Math.abs(crx) < 0.03 && Math.abs(cry) < 0.03 && Math.abs(cty) < 0.05;
         if (!settled) raf = requestAnimationFrame(step);
         else {
           raf = 0;
@@ -430,12 +499,15 @@
 
   function animateNumbers() {
     document.querySelectorAll("[data-count-to]").forEach((el) => {
-      const target = Number(el.dataset.countTo);
+      const raw = el.dataset.countTo;
+      if (raw === "" || raw === "null" || raw === "NaN") return;
+      const target = Number(raw);
+      if (!Number.isFinite(target)) return;
       const dec = Number(el.dataset.decimals || 0);
       const suffix = el.dataset.suffix || "";
       const start = performance.now();
       const tick = (now) => {
-        const t = Math.min(1, (now - start) / 600);
+        const t = Math.min(1, (now - start) / 560);
         const eased = 1 - Math.pow(1 - t, 3);
         el.textContent = (target * eased).toFixed(dec) + suffix;
         if (t < 1) requestAnimationFrame(tick);
@@ -461,6 +533,8 @@
       const isTeacher = teacherList.includes(email);
       store.signedIn = true;
       store.session.realRole = isTeacher ? "teacher" : "student";
+      ui.needsClassCode = false;
+      ui.pendingStudent = null;
 
       if (isTeacher) {
         store.session.role = ui.previewAsStudent ? "student" : "teacher";
@@ -468,18 +542,27 @@
         store.session.teacherName = ui.cloudUser.displayName || "Thầy Tùng";
         await c.bootstrapSeedIfEmpty(SEED);
         const all = await c.loadAllForTeacher();
-        if (all.classes.length) store.classes = all.classes;
+        store.classes = all.classes;
         store.students = all.students.map((st) => ({ ...st, scores: normScores(st.scores) }));
         store.assignments = all.assignments;
         store.syncStatus = all.syncStatus || {};
       } else {
         ui.previewAsStudent = false;
         store.session.role = "student";
-        const res = await c.loadForStudent(email, ui.cloudUser.displayName, store.classes[0]?.id);
-        if (res.classes.length) store.classes = res.classes;
-        store.assignments = res.assignments;
-        store.students = [{ ...res.student, scores: normScores(res.student.scores) }];
-        store.session.studentId = res.student.id;
+        const res = await c.loadForStudent(email, ui.cloudUser.displayName);
+        if (res.needsClassCode) {
+          ui.needsClassCode = true;
+          ui.pendingStudent = res.student;
+          store.classes = [];
+          store.assignments = [];
+          store.students = [res.student];
+          store.session.studentId = res.student.id;
+        } else {
+          store.classes = res.classes;
+          store.assignments = res.assignments;
+          store.students = [{ ...res.student, scores: normScores(res.student.scores) }];
+          store.session.studentId = res.student.id;
+        }
       }
       save();
     } catch (err) {
@@ -502,6 +585,7 @@
       if (!fbUser) {
         store.signedIn = false;
         ui.previewAsStudent = false;
+        ui.needsClassCode = false;
         ui.cloudBooting = false;
         render();
         return;
@@ -539,7 +623,7 @@
       return;
     }
 
-    const name = isTeacherView ? store.session.teacherName : getSt()?.name || "Học viên";
+    const name = isTeacherView ? store.session.teacherName : (ui.pendingStudent?.name || getSt()?.name || "Học viên");
     right.innerHTML = `
       ${
         isRealTeacher
@@ -562,12 +646,8 @@
 
     document.getElementById("themeBtn").addEventListener("click", toggleTheme);
     document.getElementById("signOutBtn").addEventListener("click", async () => {
-      if (cloud().enabled) {
-        await cloud().signOut();
-      } else {
-        store.signedIn = false;
-        save();
-      }
+      if (cloud().enabled) await cloud().signOut();
+      else { store.signedIn = false; save(); }
       closeDrawer();
       closeModal();
       render();
@@ -582,6 +662,7 @@
           ui.previewAsStudent = false;
           save();
         }
+        ui.lastTabRect = null;
         closeDrawer();
         closeModal();
         render();
@@ -589,14 +670,19 @@
     );
   }
 
+  function renderLogoBadge() {
+    return `
+      <div class="auth-logo-mark">
+        <img class="logo-img logo-light" src="assets/logo-light.jpg" alt="Thầy Tùng IELTS" />
+        <img class="logo-img logo-dark" src="assets/logo-dark.jpg" alt="Thầy Tùng IELTS" />
+      </div>`;
+  }
+
   function renderLoading() {
     return `
       <div class="loading-stage">
         <div class="loading-card glass-panel anim">
-          <div class="auth-logo-mark">
-            <img class="logo-img logo-light" src="assets/logo-light.jpg" alt="Thầy Tùng IELTS" />
-            <img class="logo-img logo-dark" src="assets/logo-dark.jpg" alt="Thầy Tùng IELTS" />
-          </div>
+          ${renderLogoBadge()}
           <div class="serif" style="font-size:22px;">Thầy Tùng IELTS</div>
           <div style="display:inline-flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink-3);" class="mono">
             <span class="spinner-ring" style="width:16px; height:16px; border-width:2px;"></span>
@@ -606,18 +692,39 @@
       </div>`;
   }
 
+  function renderClassCodeGate() {
+    const st = ui.pendingStudent || { name: "Học viên", email: "" };
+    return `
+      <div class="auth-stage">
+        <div class="auth-panel glass-panel">
+          ${renderLogoBadge()}
+          <div>
+            <div class="eyebrow"><span class="role-dot" style="background:var(--student-dot);"></span>Xác nhận lớp học</div>
+            <h1 class="serif" style="margin:6px 0 4px; font-size:28px; font-weight:400;">Chào ${esc(st.name)}.</h1>
+            <div style="font-size:12.5px; color:var(--ink-3);">
+              Nhập <strong>Mã lớp</strong> từ Thầy Tùng để mở khóa Google Meet, Google Classroom và bài tập của lớp em.
+            </div>
+            ${st.email ? `<div class="mono" style="font-size:11px; color:var(--ink-3); margin-top:6px;">Gmail đang đăng nhập: ${esc(st.email)}</div>` : ""}
+          </div>
+          <form id="joinCodeForm" style="display:flex; flex-direction:column; gap:10px;">
+            <input id="joinCodeIn" required class="input mono" placeholder="VD: INT65" autocomplete="off" style="text-transform:uppercase; letter-spacing:0.08em; font-weight:700;" />
+            <div id="joinCodeErr" style="font-size:12px; color:var(--danger); display:none;"></div>
+            <button id="joinCodeSubmit" type="submit" class="btn btn-ink" style="width:100%; padding:11px;">Vào lớp ngay →</button>
+          </form>
+          <div style="font-size:11.5px; color:var(--ink-3); border-top:1px solid var(--glass-hairline); padding-top:10px;">
+            Lưu ý: Em hãy dùng <strong>đúng 1 Gmail duy nhất</strong> ở cả Hub và 3 phòng Lab (Reading &amp; Listening, Writing, Speaking) để điểm tự động đồng bộ.
+          </div>
+        </div>
+      </div>`;
+  }
+
   function renderAuth() {
     const c = cloud();
-    const logoBadge = `
-      <div class="auth-logo-mark">
-        <img class="logo-img logo-light" src="assets/logo-light.jpg" alt="Thầy Tùng IELTS" />
-        <img class="logo-img logo-dark" src="assets/logo-dark.jpg" alt="Thầy Tùng IELTS" />
-      </div>`;
     if (c.enabled) {
       return `
         <div class="auth-stage">
           <div class="auth-panel glass-panel">
-            ${logoBadge}
+            ${renderLogoBadge()}
             <div>
               <div class="eyebrow">Firebase Google Auth</div>
               <h1 class="serif" style="margin:6px 0 4px; font-size:30px; font-weight:400;">Thầy Tùng IELTS.</h1>
@@ -633,7 +740,7 @@
     return `
       <div class="auth-stage">
         <div class="auth-panel glass-panel">
-          ${logoBadge}
+          ${renderLogoBadge()}
           <div>
             <div class="eyebrow">Academy Access · Demo</div>
             <h1 class="serif" style="margin:6px 0 4px; font-size:28px; font-weight:400;">Thầy Tùng IELTS.</h1>
@@ -657,26 +764,55 @@
       </div>`;
   }
 
-  // ==================== STUDENT VIEW (UPGRADED v3.2) ====================
+  // ==================== STUDENT VIEW (v4.0 — Honest "—", Anti-Tamper, Archived-Filtered) ====================
+  function renderStudentAsgsHtml(st, asgs) {
+    const pendingAsgs = asgs.filter((a) => !isAsgDone(a, st.email));
+    const doneAsgs = asgs.filter((a) => isAsgDone(a, st.email));
+    const visibleAsgs = ui.studentAsgFilter === "pending" ? pendingAsgs : ui.studentAsgFilter === "done" ? doneAsgs : asgs;
+    return (
+      visibleAsgs
+        .map((a) => {
+          const l = store.labs[a.lab] || store.labs.wr;
+          const done = isAsgDone(a, st.email);
+          const overdue = !done && isAsgOverdue(a);
+          return `
+            <div class="task-line">
+              <div>
+                <strong style="font-size:13.5px;">${esc(a.title)}</strong>
+                <div class="mono" style="font-size:11px; color:${overdue ? "var(--danger)" : "var(--ink-3)"}; margin-top:2px;">
+                  ${esc(l.shortName)} · ${done ? "Đã nộp" : esc(a.due)}
+                </div>
+              </div>
+              <a class="btn ${done ? "btn-glass" : "btn-ink"} btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">${done ? "Đã nộp ✓" : "Làm ↗"}</a>
+            </div>`;
+        })
+        .join("") ||
+      `<div style="font-size:12.5px; color:var(--ink-3); padding:8px 0;">${
+        ui.studentAsgFilter === "pending" ? "Tuyệt vời — bạn không còn bài tập nào đang chờ!" : "Chưa có bài tập trong mục này."
+      }</div>`
+    );
+  }
+
   function renderStudent() {
     const st = getSt();
     const sc = normScores(st.scores);
     const cls = getCls(st.classId);
     const band = overall4(sc);
+    const target = Number(st.target || 6.5);
     const circ = 2 * Math.PI * 50;
-    const offset = circ * (1 - Math.min(1, band / (st.target || 7.0)));
-    const asgs = store.assignments.filter((a) => a.classId === st.classId);
+    const offset = band !== null ? circ * (1 - Math.min(1, band / target)) : circ;
+    const asgs = store.assignments.filter((a) => !a.archived && a.classId === st.classId);
     const pendingAsgs = asgs.filter((a) => !isAsgDone(a, st.email));
     const doneAsgs = asgs.filter((a) => isAsgDone(a, st.email));
+    const weekDone = getWeekDoneReal(st);
+    const weekGoal = Number(st.weekGoal || 3);
 
-    // Determine smartest Next Action hint for student
-    const skillPairs = [
+    const scoredPairs = [
       ["Listening", sc.listening, "rl"],
       ["Reading", sc.reading, "rl"],
       ["Writing", sc.writing, "wr"],
       ["Speaking", sc.speaking, "sp"]
-    ].sort((a, b) => a[1] - b[1]);
-    const weakest = skillPairs[0];
+    ].filter(([, v]) => v !== null).sort((a, b) => a[1] - b[1]);
     const nextAsg = pendingAsgs[0] || null;
     const priorityHtml = nextAsg
       ? `<div class="priority-strip">
@@ -684,25 +820,28 @@
            <span>Ưu tiên tiếp theo: <strong>${esc(nextAsg.title)}</strong> (${esc(nextAsg.due)})</span>
            <a class="btn btn-ink btn-sm" style="margin-left:auto;" href="${esc(labHref((store.labs[nextAsg.lab] || store.labs.wr).url))}" target="_blank" rel="noopener noreferrer">Làm ngay ↗</a>
          </div>`
-      : `<div class="priority-strip">
+      : scoredPairs.length
+      ? `<div class="priority-strip">
            <span class="priority-dot" style="background:var(--success);"></span>
-           <span>Đã hoàn thành hết bài tập! Kỹ năng nên đẩy thêm: <strong>${weakest[0]} (${weakest[1].toFixed(1)} / ${(st.target || 7.0).toFixed(1)})</strong></span>
+           <span>Đã hoàn thành hết bài tập! Kỹ năng nên đẩy thêm: <strong>${scoredPairs[0][0]} (${scoredPairs[0][1].toFixed(1)} / ${target.toFixed(1)})</strong></span>
+         </div>`
+      : `<div class="priority-strip">
+           <span class="priority-dot" style="background:var(--student-dot);"></span>
+           <span>Chọn 1 phòng Lab bên dưới để làm bài đầu tiên — điểm sẽ tự động cập nhật về Hub!</span>
          </div>`;
-
-    const visibleAsgs =
-      ui.studentAsgFilter === "pending" ? pendingAsgs : ui.studentAsgFilter === "done" ? doneAsgs : asgs;
 
     const labCards = ["rl", "wr", "sp"]
       .map((id, i) => {
         const l = store.labs[id];
         const bandText =
           id === "rl"
-            ? `L ${sc.listening.toFixed(1)} · R ${sc.reading.toFixed(1)}`
+            ? `L ${fmtBand(sc.listening)} · R ${fmtBand(sc.reading)}`
             : id === "wr"
-            ? sc.writing.toFixed(1)
-            : sc.speaking.toFixed(1);
-        const numericBand = id === "rl" ? rb((sc.listening + sc.reading) / 2) : id === "wr" ? sc.writing : sc.speaking;
-        const pct = Math.min(100, Math.round((numericBand / (st.target || 7.0)) * 100));
+            ? fmtBand(sc.writing)
+            : fmtBand(sc.speaking);
+        const rlVals = [sc.listening, sc.reading].filter((v) => v !== null);
+        const numericBand = id === "rl" ? (rlVals.length ? rb(rlVals.reduce((a, b) => a + b, 0) / rlVals.length) : null) : id === "wr" ? sc.writing : sc.speaking;
+        const pct = numericBand !== null ? Math.min(100, Math.round((numericBand / target) * 100)) : 0;
         const maint = l.status === "maintenance";
         const labPendingCount = pendingAsgs.filter((a) => a.lab === id).length;
         return `
@@ -726,7 +865,6 @@
                   <span>${maint ? "Đang bảo trì" : "Mở phòng Lab"}</span>
                   <span class="arr-circle">${ico.arrow}</span>
                 </a>
-                <button type="button" class="icon-btn" data-log="${id}" title="Ghi nhanh điểm">+</button>
               </div>
             </div>
           </article>`;
@@ -748,7 +886,7 @@
             <div>
               <div class="eyebrow"><span class="role-dot" style="background:var(--student-dot);"></span>Học viên · ${esc(cls.name)} ${cls.code ? `(${esc(cls.code)})` : ""}</div>
               <h1 class="hero-h1">Chào ${esc(st.name)}.</h1>
-              <div class="hero-sub"><span>${esc(cls.schedule)}</span><span>·</span><span>Buổi tới: ${esc(cls.nextSession)}</span><span>·</span><span>Tuần ${st.weekDone || 0}/${st.weekGoal || 5}</span></div>
+              <div class="hero-sub"><span>${esc(cls.schedule)}</span><span>·</span><span>Buổi tới: ${esc(cls.nextSession)}</span><span>·</span><span>Tuần này: ${weekDone}/${weekGoal} bài</span></div>
             </div>
             ${priorityHtml}
             <div class="btn-row">
@@ -764,8 +902,8 @@
                 <circle id="dialArc" class="dial-arc" cx="58" cy="58" r="50" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${circ.toFixed(1)}" data-target="${offset.toFixed(1)}" />
               </svg>
               <div class="dial-center">
-                <span class="dial-num" data-count-to="${band}" data-decimals="1">0.0</span>
-                <span class="dial-cap">/ ${(st.target || 7.0).toFixed(1)}</span>
+                <span class="dial-num" ${band !== null ? `data-count-to="${band}" data-decimals="1"` : ""}>${fmtBand(band)}</span>
+                <span class="dial-cap">/ ${target.toFixed(1)}</span>
               </div>
             </div>
             <div class="skill-mini-bars" style="gap:8px;">
@@ -778,8 +916,8 @@
                 .map(
                   ([lbl, val, col]) => `
                 <div class="mini-bar-row">
-                  <div class="mini-bar-top"><span>${lbl}</span><strong style="color:${col};">${val.toFixed(1)}</strong></div>
-                  <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${Math.round((val / 9) * 100)}%; background:${col};"></div></div>
+                  <div class="mini-bar-top"><span>${lbl}</span><strong style="color:${val !== null ? col : "var(--ink-3)"};">${fmtBand(val)}</strong></div>
+                  <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${val !== null ? Math.round((val / 9) * 100) : 0}%; background:${col};"></div></div>
                 </div>`
                 )
                 .join("")}
@@ -815,7 +953,7 @@
                       <div>${esc(lg.title)}</div>
                       ${lg.note ? `<div class="mono" style="font-size:10.5px; color:var(--ink-3); margin-top:2px;">${esc(lg.note)}</div>` : ""}
                     </div>
-                    <strong>${Number(lg.band || 0).toFixed(1)}</strong>
+                    <strong>${fmtBand(lg.band)}</strong>
                   </div>`
                 )
                 .join("")}
@@ -825,33 +963,7 @@
       </div>`;
   }
 
-  function renderStudentAsgsHtml(st, asgs) {
-    const pendingAsgs = asgs.filter((a) => !isAsgDone(a, st.email));
-    const doneAsgs = asgs.filter((a) => isAsgDone(a, st.email));
-    const visibleAsgs =
-      ui.studentAsgFilter === "pending" ? pendingAsgs : ui.studentAsgFilter === "done" ? doneAsgs : asgs;
-    return (
-      visibleAsgs
-        .map((a) => {
-          const l = store.labs[a.lab] || store.labs.wr;
-          const done = isAsgDone(a, st.email);
-          return `
-            <div class="task-line">
-              <div>
-                <strong style="font-size:13.5px;">${esc(a.title)}</strong>
-                <div class="mono" style="font-size:11px; color:var(--ink-3); margin-top:2px;">${esc(l.shortName)} · ${done ? "Đã nộp" : esc(a.due)}</div>
-              </div>
-              <a class="btn ${done ? "btn-glass" : "btn-ink"} btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">${done ? "Đã nộp ✓" : "Làm ↗"}</a>
-            </div>`;
-        })
-        .join("") ||
-      `<div style="font-size:12.5px; color:var(--ink-3); padding:8px 0;">${
-        ui.studentAsgFilter === "pending" ? "Tuyệt vời — bạn không còn bài tập nào đang chờ!" : "Chưa có bài tập trong mục này."
-      }</div>`
-    );
-  }
-
-  // ==================== TEACHER VIEW (UPGRADED v3.4 SPA PARTIAL PATCHING) ====================
+  // ==================== TEACHER VIEW (v4.0 — Real-time KPIs, Merge, Archive, Locks) ====================
   function getFilteredSortedStudents() {
     const qLower = ui.q.trim().toLowerCase();
     const list = store.students.filter((s) => {
@@ -863,6 +975,7 @@
     });
     const dir = ui.sortDir === "asc" ? 1 : -1;
     list.sort((a, b) => {
+      if (ui.sortKey === "name") return dir * String(a.name || "").localeCompare(String(b.name || ""), "vi");
       const sa = normScores(a.scores);
       const sb = normScores(b.scores);
       let va, vb;
@@ -872,13 +985,20 @@
         case "writing": va = sa.writing; vb = sb.writing; break;
         case "speaking": va = sa.speaking; vb = sb.speaking; break;
         case "status": va = isAttn(a) ? 0 : 1; vb = isAttn(b) ? 0 : 1; break;
-        case "name": return dir * String(a.name || "").localeCompare(String(b.name || ""), "vi");
         default: va = overall4(sa); vb = overall4(sb);
       }
+      if (va === null && vb === null) return String(a.name || "").localeCompare(String(b.name || ""), "vi");
+      if (va === null) return 1;
+      if (vb === null) return -1;
       if (va !== vb) return (va - vb) * dir;
       return String(a.name || "").localeCompare(String(b.name || ""), "vi");
     });
     return list;
+  }
+
+  function renderBandTag(val, softBg, color) {
+    if (val === null) return `<span class="mono" style="color:var(--ink-3); font-size:12px;">—</span>`;
+    return `<span class="band-tag" style="background:${softBg}; color:${color};">${val.toFixed(1)}</span>`;
   }
 
   function renderStudentsListHtml() {
@@ -890,7 +1010,9 @@
       ? filtered
           .map((s, idx) => {
             const sc = normScores(s.scores);
-            const at = isAttn(s);
+            const ov = overall4(sc);
+            const reason = getAttentionReason(s);
+            const at = Boolean(reason);
             const c = getCls(s.classId);
             const labs = getStudentSyncedLabs(s);
             const dots = `<span class="lab-dots" title="Lab đã đồng bộ: ${
@@ -901,19 +1023,19 @@
               <span class="lab-dot ${labs.has("sp") ? "on-sp" : ""}"></span>
             </span>`;
             return `
-              <tr data-st="${esc(s.id)}" style="animation-delay:${Math.min(idx, 9) * 24}ms;">
+              <tr data-st="${esc(s.id)}">
                 <td class="mono" style="color:var(--ink-3);">${String(idx + 1).padStart(2, "0")}</td>
                 <td>
                   <strong style="display:inline-flex; align-items:center;">${esc(s.name)}${dots}</strong>
                   <div style="font-size:11.5px; color:var(--ink-3);">${esc(s.email)}</div>
                 </td>
-                <td style="color:var(--ink-2);">${esc(c?.name || s.className || "Chung")}</td>
-                <td><span class="band-tag" style="background:var(--rl-soft); color:var(--rl);">${sc.listening.toFixed(1)}</span></td>
-                <td><span class="band-tag" style="background:var(--rl-soft); color:var(--rl);">${sc.reading.toFixed(1)}</span></td>
-                <td><span class="band-tag" style="background:var(--wr-soft); color:var(--wr);">${sc.writing.toFixed(1)}</span></td>
-                <td><span class="band-tag" style="background:var(--sp-soft); color:var(--sp);">${sc.speaking.toFixed(1)}</span></td>
-                <td class="mono"><strong>${overall4(sc).toFixed(1)}</strong><span style="color:var(--ink-3);">/${Number(s.target || 6.5).toFixed(1)}</span></td>
-                <td><span class="status-tag" style="background:${at ? "var(--danger-soft)" : "var(--success-soft)"}; color:${at ? "var(--danger)" : "var(--success)"};">${at ? "Cần chú ý" : "Ổn định"}</span></td>
+                <td style="color:var(--ink-2);">${esc(c?.name || s.className || "Chưa xếp lớp")}</td>
+                <td>${renderBandTag(sc.listening, "var(--rl-soft)", "var(--rl)")}</td>
+                <td>${renderBandTag(sc.reading, "var(--rl-soft)", "var(--rl)")}</td>
+                <td>${renderBandTag(sc.writing, "var(--wr-soft)", "var(--wr)")}</td>
+                <td>${renderBandTag(sc.speaking, "var(--sp-soft)", "var(--sp)")}</td>
+                <td class="mono"><strong>${fmtBand(ov)}</strong><span style="color:var(--ink-3);">/${Number(s.target || 6.5).toFixed(1)}</span></td>
+                <td><span class="status-tag" title="${esc(reason || `Tuần này: ${getWeekDoneReal(s)}/${Number(s.weekGoal || 3)} bài`)}" style="background:${at ? "var(--danger-soft)" : "var(--success-soft)"}; color:${at ? "var(--danger)" : "var(--success)"};">${at ? esc(reason) : "Ổn định"}</span></td>
               </tr>`;
           })
           .join("")
@@ -923,7 +1045,9 @@
       ? filtered
           .map((s) => {
             const sc = normScores(s.scores);
-            const at = isAttn(s);
+            const ov = overall4(sc);
+            const reason = getAttentionReason(s);
+            const at = Boolean(reason);
             const c = getCls(s.classId);
             const labs = getStudentSyncedLabs(s);
             return `
@@ -936,15 +1060,15 @@
                       <span class="lab-dot ${labs.has("wr") ? "on-wr" : ""}"></span>
                       <span class="lab-dot ${labs.has("sp") ? "on-sp" : ""}"></span>
                     </span>
-                    <div style="font-size:11.5px; color:var(--ink-3); margin-top:2px;">${esc(c?.name || "Chung")} · ${esc(s.email)}</div>
+                    <div style="font-size:11.5px; color:var(--ink-3); margin-top:2px;">${esc(c?.name || "Chưa xếp lớp")} · ${esc(s.email)}</div>
                   </div>
-                  <span class="status-tag" style="background:${at ? "var(--danger-soft)" : "var(--success-soft)"}; color:${at ? "var(--danger)" : "var(--success)"};">${at ? "Cần chú ý" : `${overall4(sc).toFixed(1)}/${Number(s.target || 6.5).toFixed(1)}`}</span>
+                  <span class="status-tag" style="background:${at ? "var(--danger-soft)" : "var(--success-soft)"}; color:${at ? "var(--danger)" : "var(--success)"};">${at ? esc(reason) : `${fmtBand(ov)}/${Number(s.target || 6.5).toFixed(1)}`}</span>
                 </div>
                 <div class="st-card-scores">
-                  <div class="st-mini-score" style="background:var(--rl-soft); color:var(--rl);"><span>L</span>${sc.listening.toFixed(1)}</div>
-                  <div class="st-mini-score" style="background:var(--rl-soft); color:var(--rl);"><span>R</span>${sc.reading.toFixed(1)}</div>
-                  <div class="st-mini-score" style="background:var(--wr-soft); color:var(--wr);"><span>W</span>${sc.writing.toFixed(1)}</div>
-                  <div class="st-mini-score" style="background:var(--sp-soft); color:var(--sp);"><span>S</span>${sc.speaking.toFixed(1)}</div>
+                  <div class="st-mini-score" style="background:var(--rl-soft); color:var(--rl);"><span>L</span>${fmtBand(sc.listening)}</div>
+                  <div class="st-mini-score" style="background:var(--rl-soft); color:var(--rl);"><span>R</span>${fmtBand(sc.reading)}</div>
+                  <div class="st-mini-score" style="background:var(--wr-soft); color:var(--wr);"><span>W</span>${fmtBand(sc.writing)}</div>
+                  <div class="st-mini-score" style="background:var(--sp-soft); color:var(--sp);"><span>S</span>${fmtBand(sc.speaking)}</div>
                 </div>
               </div>`;
           })
@@ -979,10 +1103,7 @@
       th.addEventListener("click", () => {
         const key = th.dataset.sort;
         if (ui.sortKey === key) ui.sortDir = ui.sortDir === "desc" ? "asc" : "desc";
-        else {
-          ui.sortKey = key;
-          ui.sortDir = key === "name" ? "asc" : "desc";
-        }
+        else { ui.sortKey = key; ui.sortDir = key === "name" ? "asc" : "desc"; }
         const host = document.getElementById("studentsListHost");
         if (host) {
           host.innerHTML = renderStudentsListHtml();
@@ -996,12 +1117,7 @@
     const demoStudents = store.students.filter((s) => DEMO_STUDENT_EMAILS.has(String(s.email || "").toLowerCase()));
     const demoClasses = store.classes.filter((c) => DEMO_CLASS_IDS.has(c.id));
     const demoAssignments = store.assignments.filter((a) => DEMO_ASSIGNMENT_IDS.has(a.id));
-    return {
-      students: demoStudents,
-      classes: demoClasses,
-      assignments: demoAssignments,
-      total: demoStudents.length + demoClasses.length + demoAssignments.length
-    };
+    return { students: demoStudents, classes: demoClasses, assignments: demoAssignments, total: demoStudents.length + demoClasses.length + demoAssignments.length };
   }
 
   function renderTeacherPanelHtml() {
@@ -1028,7 +1144,7 @@
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input id="qIn" type="search" class="input" placeholder="Tìm tên hoặc Gmail học viên..." value="${esc(ui.q)}" style="min-width:230px;" />
+              <input id="qIn" type="search" class="input" placeholder="Tìm học viên (nhấn / để nhảy nhanh)..." value="${esc(ui.q)}" style="min-width:250px;" />
               <select id="stSel" class="select">
                 <option value="all" ${ui.status === "all" ? "selected" : ""}>Mọi trạng thái</option>
                 <option value="attn" ${ui.status === "attn" ? "selected" : ""}>Cần chú ý (${attn})</option>
@@ -1053,11 +1169,12 @@
           <div style="display:flex; justify-content:flex-end;">
             <button id="addClassBtn" type="button" class="btn btn-ink btn-sm">+ Tạo lớp mới</button>
           </div>
-          <div class="bento-2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
+          <div class="bento-2" style="grid-template-columns:repeat(auto-fit,minmax(310px,1fr));">
             ${store.classes
               .map((c) => {
                 const stCount = store.students.filter((st) => st.classId === c.id).length;
-                const asgCount = store.assignments.filter((a) => a.classId === c.id).length;
+                const asgCount = store.assignments.filter((a) => !a.archived && a.classId === c.id).length;
+                const aliases = Array.isArray(c.aliasCodes) ? c.aliasCodes.filter(Boolean) : [];
                 return `
                   <div class="glass-panel panel-pad" style="display:flex; flex-direction:column; gap:14px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
@@ -1070,24 +1187,32 @@
                               : ""
                           }
                         </div>
-                        <div class="mono" style="font-size:11.5px; color:var(--ink-3); margin-top:4px;">${esc(c.schedule)} · ${stCount} học viên · ${asgCount} bài tập</div>
+                        <div class="mono" style="font-size:11.5px; color:var(--ink-3); margin-top:4px;">
+                          ${esc(c.schedule)} · ${stCount} học viên · ${asgCount} bài đang mở
+                          ${aliases.length ? ` · Mã gộp: ${esc(aliases.join(", "))}` : ""}
+                        </div>
                       </div>
-                      <button type="button" class="btn btn-glass btn-sm" data-edit-cls="${esc(c.id)}">Sửa</button>
+                      <button type="button" class="btn btn-glass btn-sm" data-edit-cls="${esc(c.id)}">Sửa / Gộp</button>
                     </div>
                     <div class="btn-row">
                       <button type="button" class="btn btn-ink btn-sm" data-jump-cls="${esc(c.id)}">Xem ${stCount} HV →</button>
+                      <button type="button" class="btn btn-glass btn-sm" data-copy-guide="${esc(c.id)}" title="Copy hướng dẫn vào lớp gửi Zalo/Classroom">Copy hướng dẫn</button>
                       <a class="btn btn-meet btn-sm" href="${esc(c.meetUrl)}" target="_blank" rel="noopener noreferrer">${ico.meet} Meet</a>
                       <a class="btn btn-glass btn-sm" href="${esc(c.classroomUrl)}" target="_blank" rel="noopener noreferrer">${ico.room} Classroom</a>
                     </div>
                   </div>`;
               })
-              .join("")}
+              .join("") || `<div class="glass-panel panel-pad" style="text-align:center; color:var(--ink-3);">Chưa có lớp học nào. Bấm "+ Tạo lớp mới" hoặc đồng bộ từ 3 Lab!</div>`}
           </div>
         </div>`;
 
-      // TAB 3: BÀI TẬP (DEDICATED HOMEWORK TRACKER)
+      // TAB 3: BÀI TẬP (VỚI LƯU TRỮ BÀI CŨ)
     } else if (ui.tab === "assignments") {
+      const activeTotal = store.assignments.filter((a) => !a.archived).length;
+      const archivedTotal = store.assignments.filter((a) => Boolean(a.archived)).length;
       const filteredAsgs = store.assignments.filter((a) => {
+        if (ui.asgArchiveView === "active" && a.archived) return false;
+        if (ui.asgArchiveView === "archived" && !a.archived) return false;
         if (ui.asgCls !== "all" && a.classId !== ui.asgCls) return false;
         if (ui.asgLab !== "all" && a.lab !== ui.asgLab) return false;
         return true;
@@ -1096,16 +1221,16 @@
         <div class="stack panel-swap" style="gap:14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div class="pill-strip">
+              <button type="button" class="filter-pill ${ui.asgArchiveView === "active" ? "active" : ""}" data-asg-arch="active">Đang mở <span class="pill-cnt">${activeTotal}</span></button>
+              <button type="button" class="filter-pill ${ui.asgArchiveView === "archived" ? "active" : ""}" data-asg-arch="archived">Đã lưu trữ <span class="pill-cnt">${archivedTotal}</span></button>
+              <span style="opacity:0.25;">|</span>
               ${[
                 ["all", "Tất cả Lab"],
                 ["rl", "Reading & Listening"],
                 ["wr", "Writing"],
                 ["sp", "Speaking"]
               ]
-                .map(
-                  ([k, lbl]) =>
-                    `<button type="button" class="filter-pill ${ui.asgLab === k ? "active" : ""}" data-asg-lab="${k}">${lbl}</button>`
-                )
+                .map(([k, lbl]) => `<button type="button" class="filter-pill ${ui.asgLab === k ? "active" : ""}" data-asg-lab="${k}">${lbl}</button>`)
                 .join("")}
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
@@ -1131,6 +1256,7 @@
                       const doneCount = totalCls ? submitted.length : (Array.isArray(a.completedByEmails) ? a.completedByEmails.length : 0);
                       const pct = totalCls ? Math.round((doneCount / totalCls) * 100) : 0;
                       const expanded = ui.expandedAsgId === a.id;
+                      const overdue = !a.archived && isAsgOverdue(a);
                       const labColor = a.lab === "rl" ? "var(--rl)" : a.lab === "sp" ? "var(--sp)" : "var(--wr)";
                       const labSoft = a.lab === "rl" ? "var(--rl-soft)" : a.lab === "sp" ? "var(--sp-soft)" : "var(--wr-soft)";
 
@@ -1140,7 +1266,7 @@
                             <div>
                               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <span class="band-tag" style="background:${labSoft}; color:${labColor};">${esc(l.shortName)}</span>
-                                <span class="mono" style="font-size:11px; color:var(--ink-3);">Lớp ${esc(cls.name)} · ${esc(a.due)}</span>
+                                <span class="mono" style="font-size:11px; color:${overdue ? "var(--danger)" : "var(--ink-3)"};">Lớp ${esc(cls.name)} · ${esc(a.due)}</span>
                               </div>
                               <h3 class="serif" style="margin:6px 0 0; font-size:20px; font-weight:400;">${esc(a.title)}</h3>
                             </div>
@@ -1148,8 +1274,9 @@
                               <button type="button" class="btn btn-glass btn-sm" data-toggle-asg="${esc(a.id)}">
                                 ${expanded ? "Thu gọn ▲" : `Đã nộp ${doneCount}/${totalCls || doneCount} ▼`}
                               </button>
+                              <button type="button" class="btn btn-glass btn-sm" data-archive-asg="${esc(a.id)}">${a.archived ? "Khôi phục" : "Lưu trữ"}</button>
                               <a class="btn btn-glass btn-sm" href="${esc(labHref(l.url))}" target="_blank" rel="noopener noreferrer">Mở Lab ↗</a>
-                              <button type="button" class="btn btn-danger btn-sm" data-del-asg="${esc(a.id)}" title="Xóa bài tập này">Xóa</button>
+                              <button type="button" class="btn btn-danger btn-sm" data-del-asg="${esc(a.id)}" title="Xóa vĩnh viễn bài tập này">Xóa</button>
                             </div>
                           </div>
 
@@ -1179,12 +1306,12 @@
                         </div>`;
                     })
                     .join("")
-                : `<div class="glass-panel panel-pad" style="text-align:center; color:var(--ink-3);">Chưa có bài tập nào khớp bộ lọc.</div>`
+                : `<div class="glass-panel panel-pad" style="text-align:center; color:var(--ink-3);">${ui.asgArchiveView === "archived" ? "Chưa có bài tập nào được lưu trữ." : "Chưa có bài tập nào khớp bộ lọc."}</div>`
             }
           </div>
         </div>`;
 
-      // TAB 4: CÀI ĐẶT & ĐỒNG BỘ (MERGED SYNC + 3 LABS + ACCESS + CLEAN DEMO)
+      // TAB 4: CÀI ĐẶT & ĐỒNG BỘ
     } else {
       const originUrl = location.protocol.startsWith("http") ? location.origin : "https://thaytung-ielts-hub.vercel.app";
       const syncEndpoint = `${originUrl}/api/hub-sync`;
@@ -1192,7 +1319,6 @@
 
       panel = `
         <div class="stack panel-swap" style="gap:18px;">
-          <!-- 1. Trạng thái đồng bộ 3 Lab -->
           <div class="labs-grid">
             ${["rl", "wr", "sp"]
               .map((id, i) => {
@@ -1217,7 +1343,6 @@
               .join("")}
           </div>
 
-          <!-- 2. Thông số kết nối + Dọn dữ liệu mẫu -->
           <div class="bento-2">
             <div class="glass-panel panel-pad" style="display:flex; flex-direction:column; gap:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -1256,7 +1381,6 @@
             </div>
           </div>
 
-          <!-- 3. Cấu hình link 3 Lab -->
           <div class="labs-grid">
             ${["rl", "wr", "sp"]
               .map((id, i) => {
@@ -1276,7 +1400,6 @@
               .join("")}
           </div>
 
-          <!-- 4. Quyền Giáo viên -->
           <div class="glass-panel panel-pad" style="max-width:560px; display:flex; flex-direction:column; gap:12px;">
             <div class="section-kicker" style="margin:0;"><span>Quyền Giáo viên (Gmail)</span></div>
             ${store.teacherEmails
@@ -1300,9 +1423,15 @@
 
   function renderTeacher() {
     const total = store.students.length;
-    const avg = total ? rb(store.students.reduce((a, s) => a + overall4(s.scores), 0) / total) : 0;
-    const rate = total ? Math.round((store.students.reduce((a, s) => a + Math.min(1, (s.weekDone || 0) / Math.max(1, s.weekGoal || 5)), 0) / total) * 100) : 0;
+    const scoredOveralls = store.students.map((s) => overall4(s.scores)).filter((v) => v !== null);
+    const avg = scoredOveralls.length ? rb(scoredOveralls.reduce((a, b) => a + b, 0) / scoredOveralls.length) : null;
+    const rate = total
+      ? Math.round(
+          (store.students.reduce((a, s) => a + Math.min(1, getWeekDoneReal(s) / Math.max(1, Number(s.weekGoal || 3))), 0) / total) * 100
+        )
+      : 0;
     const attn = store.students.filter(isAttn).length;
+    const activeAsgCount = store.assignments.filter((a) => !a.archived).length;
 
     return `
       <div class="stack">
@@ -1331,15 +1460,15 @@
             <div class="kpi-cell-lbl"><span>Học viên</span><span>↗</span></div>
             <div class="kpi-cell-val" data-count-to="${total}" data-decimals="0">0</div>
           </div>
-          <div class="kpi-cell">
+          <div class="kpi-cell" title="Tỷ lệ hoàn thành mục tiêu bài làm từ Thứ 2 đầu tuần này">
             <div class="kpi-cell-lbl"><span>Tuần này</span></div>
             <div class="kpi-cell-val" style="color:var(--success);" data-count-to="${rate}" data-decimals="0" data-suffix="%">0%</div>
           </div>
-          <div class="kpi-cell">
-            <div class="kpi-cell-lbl"><span>Band TB (4 kỹ năng)</span></div>
-            <div class="kpi-cell-val" data-count-to="${avg}" data-decimals="1">0.0</div>
+          <div class="kpi-cell" title="Trung bình Overall trên các kỹ năng đã có điểm thật">
+            <div class="kpi-cell-lbl"><span>Band TB</span></div>
+            <div class="kpi-cell-val" ${avg !== null ? `data-count-to="${avg}" data-decimals="1"` : ""}>${fmtBand(avg)}</div>
           </div>
-          <div class="kpi-cell is-clickable ${ui.tab === "students" && ui.status === "attn" ? "is-active" : ""}" id="kpiAttn" title="Bấm để lọc ngay học viên cần chú ý">
+          <div class="kpi-cell is-clickable ${ui.tab === "students" && ui.status === "attn" ? "is-active" : ""}" id="kpiAttn" title="Học viên >5 ngày chưa nộp bài hoặc >=2 bài quá hạn">
             <div class="kpi-cell-lbl"><span>Cần chú ý</span><span>Lọc ↗</span></div>
             <div class="kpi-cell-val" style="color:${attn ? "var(--danger)" : "var(--success)"};" data-count-to="${attn}" data-decimals="0">0</div>
           </div>
@@ -1351,7 +1480,7 @@
             ${[
               ["students", "Học viên", store.students.length],
               ["classes", "Lớp & Meet", store.classes.length],
-              ["assignments", "Bài tập", store.assignments.length],
+              ["assignments", "Bài tập", activeAsgCount],
               ["settings", "Cài đặt & Đồng bộ", null]
             ]
               .map(
@@ -1366,26 +1495,37 @@
       </div>`;
   }
 
-  // ==================== STUDENT DRAWER (UPGRADED v3.2) ====================
+  // ==================== STUDENT DRAWER (v4.0 — Locks, Goals, Exact Alert Reason) ====================
   function openDrawer(id) {
     const s = store.students.find((x) => x.id === id);
     if (!s) return;
     const sc = normScores(s.scores);
     const c = getCls(s.classId);
-    const classAsgs = store.assignments.filter((a) => a.classId === s.classId);
+    const classAsgs = store.assignments.filter((a) => !a.archived && a.classId === s.classId);
     const missingAsgs = classAsgs.filter((a) => !isAsgDone(a, s.email));
+    const reason = getAttentionReason(s);
+    const weekDone = getWeekDoneReal(s);
+    const weekGoal = Number(s.weekGoal || 3);
 
     const d = document.getElementById("studentDrawer");
     d.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:18px;">
+      <div style="display:flex; flex-direction:column; gap:16px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div>
-            <div class="eyebrow">${esc(c.name)} ${c.code ? `· ${esc(c.code)}` : ""}</div>
+            <div class="eyebrow">${esc(c.name)} ${c.code ? `· ${esc(c.code)}` : ""} · Tuần ${weekDone}/${weekGoal}</div>
             <h3 class="serif" style="margin:4px 0 2px; font-size:24px; font-weight:400;">${esc(s.name)}</h3>
             <div class="mono" style="font-size:11.5px; color:var(--ink-3);">${esc(s.email)}</div>
           </div>
           <button id="xDr" type="button" class="icon-btn">✕</button>
         </div>
+
+        ${
+          reason
+            ? `<div style="padding:9px 12px; border-radius:14px; background:var(--danger-soft); color:var(--danger); font-size:12px; font-weight:700;">
+                 ⚠ Cần chú ý: ${esc(reason)}
+               </div>`
+            : ""
+        }
 
         <div class="btn-row">
           <button id="copyRemindStBtn" type="button" class="btn btn-ink btn-sm">Copy tin nhắc bài</button>
@@ -1393,7 +1533,6 @@
           <a class="btn btn-glass btn-sm" href="${esc(c.classroomUrl)}" target="_blank" rel="noopener noreferrer">${ico.room} Classroom</a>
         </div>
 
-        <!-- Checklist bài tập của lớp -->
         <div style="display:flex; flex-direction:column; gap:6px;">
           <div class="section-kicker" style="margin:0;"><span>Bài tập lớp ${esc(c.name)}</span><span>${classAsgs.length - missingAsgs.length}/${classAsgs.length} ĐÃ NỘP</span></div>
           ${
@@ -1412,21 +1551,34 @@
                     </div>`;
                   })
                   .join("")
-              : `<div style="font-size:12px; color:var(--ink-3);">Lớp này chưa có bài tập nào.</div>`
+              : `<div style="font-size:12px; color:var(--ink-3);">Lớp này chưa có bài tập đang mở.</div>`
           }
         </div>
 
-        <form id="drForm" style="display:flex; flex-direction:column; gap:12px;">
+        <form id="drForm" style="display:flex; flex-direction:column; gap:11px;">
           <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px;">
-            <label class="mono" style="font-size:11px;">LISTENING<input id="dLi" type="number" step="0.5" min="1" max="9" value="${sc.listening}" class="input" style="width:100%; margin-top:4px;" /></label>
-            <label class="mono" style="font-size:11px;">READING<input id="dRe" type="number" step="0.5" min="1" max="9" value="${sc.reading}" class="input" style="width:100%; margin-top:4px;" /></label>
-            <label class="mono" style="font-size:11px;">WRITING<input id="dWr" type="number" step="0.5" min="1" max="9" value="${sc.writing}" class="input" style="width:100%; margin-top:4px;" /></label>
-            <label class="mono" style="font-size:11px;">SPEAKING<input id="dSp" type="number" step="0.5" min="1" max="9" value="${sc.speaking}" class="input" style="width:100%; margin-top:4px;" /></label>
+            <label class="mono" style="font-size:11px;">LISTENING<input id="dLi" type="number" step="0.5" min="1" max="9" placeholder="—" value="${sc.listening ?? ""}" class="input" style="width:100%; margin-top:4px;" /></label>
+            <label class="mono" style="font-size:11px;">READING<input id="dRe" type="number" step="0.5" min="1" max="9" placeholder="—" value="${sc.reading ?? ""}" class="input" style="width:100%; margin-top:4px;" /></label>
+            <label class="mono" style="font-size:11px;">WRITING<input id="dWr" type="number" step="0.5" min="1" max="9" placeholder="—" value="${sc.writing ?? ""}" class="input" style="width:100%; margin-top:4px;" /></label>
+            <label class="mono" style="font-size:11px;">SPEAKING<input id="dSp" type="number" step="0.5" min="1" max="9" placeholder="—" value="${sc.speaking ?? ""}" class="input" style="width:100%; margin-top:4px;" /></label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <label class="mono" style="font-size:11px;">MỤC TIÊU BAND<input id="dTgt" type="number" step="0.5" min="4" max="9" value="${Number(s.target || 6.5)}" class="input" style="width:100%; margin-top:4px;" /></label>
+            <label class="mono" style="font-size:11px;">MỤC TIÊU BÀI/TUẦN<input id="dWg" type="number" step="1" min="1" max="14" value="${weekGoal}" class="input" style="width:100%; margin-top:4px;" /></label>
           </div>
           <label class="mono" style="font-size:11px;">LỚP HỌC
             <select id="dCls" class="select" style="width:100%; margin-top:4px;">
-              ${store.classes.map((cl) => `<option value="${esc(cl.id)}" ${cl.id === s.classId ? "selected" : ""}>${esc(cl.name)}</option>`).join("")}
+              <option value="">— Chưa xếp lớp —</option>
+              ${store.classes.map((cl) => `<option value="${esc(cl.id)}" ${cl.id === s.classId ? "selected" : ""}>${esc(cl.name)} ${cl.code ? `(${esc(cl.code)})` : ""}</option>`).join("")}
             </select>
+          </label>
+          <label class="lock-row">
+            <input id="dLockCls" type="checkbox" ${s.classLockedByTeacher ? "checked" : ""} />
+            <span>Khóa lớp học (không bị 3 Lab tự đổi lớp)</span>
+          </label>
+          <label class="lock-row">
+            <input id="dLockSc" type="checkbox" ${s.scoresLockedByTeacher ? "checked" : ""} />
+            <span>Khóa điểm Band thủ công (chỉ ghi lịch sử, không tự ghi đè điểm)</span>
           </label>
           <label class="mono" style="font-size:11px;">NHẬN XÉT<textarea id="dNote" rows="3" class="textarea" style="margin-top:4px;">${esc(s.note || "")}</textarea></label>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -1449,7 +1601,7 @@
                       ${lg.date ? `${esc(lg.date)}` : ""}${lg.note ? `${lg.date ? " · " : ""}${esc(lg.note)}` : ""}
                     </div>
                   </div>
-                  <strong>${Number(lg.band || 0).toFixed(1)}</strong>
+                  <strong>${fmtBand(lg.band)}</strong>
                 </div>`
               )
               .join("") || `<div style="font-size:12px; color:var(--ink-3);">Chưa có bài đồng bộ từ 3 Lab.</div>`
@@ -1484,13 +1636,20 @@
 
     document.getElementById("drForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const nextCls = document.getElementById("dCls").value;
+      const clsChanged = nextCls !== s.classId;
       s.scores = {
-        listening: rb(Number(document.getElementById("dLi").value) || sc.listening),
-        reading: rb(Number(document.getElementById("dRe").value) || sc.reading),
-        writing: rb(Number(document.getElementById("dWr").value) || sc.writing),
-        speaking: rb(Number(document.getElementById("dSp").value) || sc.speaking)
+        listening: cleanBand(document.getElementById("dLi").value),
+        reading: cleanBand(document.getElementById("dRe").value),
+        writing: cleanBand(document.getElementById("dWr").value),
+        speaking: cleanBand(document.getElementById("dSp").value)
       };
-      s.classId = document.getElementById("dCls").value;
+      s.target = Number(document.getElementById("dTgt").value) || 6.5;
+      s.weekGoal = Math.max(1, Number(document.getElementById("dWg").value) || 3);
+      s.classId = nextCls;
+      s.className = getCls(nextCls).name || "";
+      s.classLockedByTeacher = document.getElementById("dLockCls").checked || clsChanged;
+      s.scoresLockedByTeacher = document.getElementById("dLockSc").checked;
       s.note = document.getElementById("dNote").value.trim();
       save();
       if (cloud().enabled) await cloud().upsertStudent(s);
@@ -1523,46 +1682,6 @@
     updateAmbientPause();
   }
 
-  function openLogModal(labId) {
-    const l = store.labs[labId];
-    const st = getSt();
-    const sc = normScores(st.scores);
-    const defaultSkill = labId === "rl" ? "reading" : labId === "wr" ? "writing" : "speaking";
-    openModal(`
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3 class="serif" style="margin:0; font-size:21px; font-weight:400;">Ghi điểm · ${esc(l.shortName)}</h3>
-          <button id="xM" type="button" class="icon-btn">✕</button>
-        </div>
-        <form id="lForm" style="display:flex; flex-direction:column; gap:10px;">
-          ${
-            labId === "rl"
-              ? `<select id="lSkill" class="select"><option value="reading">Reading</option><option value="listening">Listening</option></select>`
-              : `<input type="hidden" id="lSkill" value="${defaultSkill}" />`
-          }
-          <input id="lT" required class="input" placeholder="Tên bài vừa làm..." />
-          <input id="lB" type="number" step="0.5" min="1" max="9" value="${sc[defaultSkill]}" required class="input" />
-          <button type="submit" class="btn btn-ink">Lưu điểm</button>
-        </form>
-      </div>`);
-    document.getElementById("xM").addEventListener("click", closeModal);
-    document.getElementById("lForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const skill = document.getElementById("lSkill").value;
-      const b = rb(Number(document.getElementById("lB").value));
-      st.scores = normScores(st.scores);
-      st.scores[skill] = b;
-      st.weekDone = (st.weekDone || 0) + 1;
-      st.logs = st.logs || [];
-      st.logs.unshift({ lab: labId, skill, title: document.getElementById("lT").value.trim(), band: b, date: "Vừa xong" });
-      save();
-      if (cloud().enabled && !ui.previewAsStudent) await cloud().upsertStudent(st);
-      closeModal();
-      toast("Đã lưu điểm!");
-      render();
-    });
-  }
-
   function openAssignModal() {
     openModal(`
       <div style="display:flex; flex-direction:column; gap:14px;">
@@ -1576,7 +1695,10 @@
             <select id="al" class="select"><option value="rl">Reading &amp; Listening</option><option value="wr" selected>Writing</option><option value="sp">Speaking</option></select>
           </div>
           <input id="at" required class="input" placeholder="Tên bài tập..." />
-          <input id="ad" required class="input" value="CN · 22:00" />
+          <input id="ad" required class="input" value="CN · 22:00" placeholder="Hạn nộp hiển thị..." />
+          <label class="mono" style="font-size:10.5px; color:var(--ink-3);">NGÀY HẠN CHÓT (tùy chọn để tự báo quá hạn)
+            <input id="adIso" type="datetime-local" class="input" style="width:100%; margin-top:4px;" />
+          </label>
           <div class="btn-row" style="justify-content:flex-end;">
             <button type="button" id="cpR" class="btn btn-glass btn-sm">Copy Classroom</button>
             <button type="submit" class="btn btn-ink btn-sm">Giao bài</button>
@@ -1591,12 +1713,15 @@
     });
     document.getElementById("aForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const rawIso = document.getElementById("adIso").value;
       const asg = {
         id: "a-" + Date.now(),
         classId: document.getElementById("ac").value,
         lab: document.getElementById("al").value,
         title: document.getElementById("at").value.trim(),
         due: document.getElementById("ad").value.trim(),
+        dueDateIso: rawIso ? new Date(rawIso).toISOString() : null,
+        archived: false,
         done: false,
         completedByEmails: []
       };
@@ -1632,18 +1757,21 @@
       const name = document.getElementById("nsN").value.trim();
       const email = document.getElementById("nsE").value.trim().toLowerCase();
       const p = name.split(/\s+/);
+      const classId = document.getElementById("nsC").value;
       const st = {
         id: cloud().enabled ? email : "st-" + Date.now(),
         name,
         initials: ((p[0]?.[0] || "H") + (p[p.length - 1]?.[0] || "V")).toUpperCase(),
         email,
-        classId: document.getElementById("nsC").value,
+        classId,
+        className: getCls(classId).name || "",
+        classLockedByTeacher: true,
         target: Number(document.getElementById("nsT").value) || 6.5,
         weekDone: 0,
-        weekGoal: 5,
+        weekGoal: 3,
         streak: 0,
-        inactive: 0,
-        scores: { listening: 5.5, reading: 5.5, writing: 5.5, speaking: 5.5 },
+        lastActiveAtIso: new Date().toISOString(),
+        scores: { listening: null, reading: null, writing: null, speaking: null },
         note: "Chào mừng em!",
         logs: []
       };
@@ -1674,11 +1802,8 @@
     document.getElementById("biForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const classId = document.getElementById("biCls").value;
-      const lines = document
-        .getElementById("biTxt")
-        .value.split(/\n+/)
-        .map((l) => l.trim())
-        .filter(Boolean);
+      const className = getCls(classId).name || "";
+      const lines = document.getElementById("biTxt").value.split(/\n+/).map((l) => l.trim()).filter(Boolean);
       let added = 0;
       for (const line of lines) {
         const parts = line.split(/[,;\t]+/).map((x) => x.trim());
@@ -1692,18 +1817,23 @@
           initials: ((np[0]?.[0] || "H") + (np[np.length - 1]?.[0] || "V")).toUpperCase(),
           email,
           classId,
+          className,
+          classLockedByTeacher: true,
           target: 6.5,
           weekDone: 0,
-          weekGoal: 5,
+          weekGoal: 3,
           streak: 0,
-          inactive: 0,
-          scores: { listening: 5.5, reading: 5.5, writing: 5.5, speaking: 5.5 },
+          lastActiveAtIso: new Date().toISOString(),
+          scores: { listening: null, reading: null, writing: null, speaking: null },
           note: "Chào mừng em!",
           logs: []
         };
         const existsIdx = store.students.findIndex((x) => x.email.toLowerCase() === email);
-        if (existsIdx >= 0) store.students[existsIdx].classId = classId;
-        else store.students.unshift(st);
+        if (existsIdx >= 0) {
+          store.students[existsIdx].classId = classId;
+          store.students[existsIdx].className = className;
+          store.students[existsIdx].classLockedByTeacher = true;
+        } else store.students.unshift(st);
         if (cloud().enabled) await cloud().upsertStudent(existsIdx >= 0 ? store.students[existsIdx] : st);
         added++;
       }
@@ -1717,8 +1847,10 @@
   function openEditClsModal(id) {
     const isNew = !id;
     const c = isNew
-      ? { id: "", code: "", name: "", schedule: "T3 & T5 · 19:30", nextSession: "Tối nay · 19:30", meetUrl: "https://meet.google.com/", classroomUrl: "https://classroom.google.com/" }
+      ? { id: "", code: "", aliasCodes: [], name: "", schedule: "T3 & T5 · 19:30", nextSession: "Tối nay · 19:30", meetUrl: "https://meet.google.com/", classroomUrl: "https://classroom.google.com/" }
       : getCls(id);
+    const otherClasses = store.classes.filter((x) => x.id !== c.id);
+
     openModal(`
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1728,7 +1860,7 @@
         <form id="ecForm" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:8px;">
             <input id="ecName" required class="input" value="${esc(c.name)}" placeholder="Tên lớp (VD: Intensive 7.0)" />
-            <input id="ecCode" required class="input" value="${esc(c.code || "")}" placeholder="Mã lớp (VD: INT70)" />
+            <input id="ecCode" required class="input mono" value="${esc(c.code || "")}" placeholder="Mã lớp (VD: INT70)" />
           </div>
           <input id="ecS" class="input" value="${esc(c.schedule)}" placeholder="Lịch học" />
           <input id="ecN" class="input" value="${esc(c.nextSession || "")}" placeholder="Buổi học tới" />
@@ -1739,8 +1871,23 @@
             ${!isNew ? `<button id="delClsBtn" type="button" class="btn btn-danger btn-sm">Xóa lớp</button>` : ""}
           </div>
         </form>
+        ${
+          !isNew && otherClasses.length
+            ? `<div class="merge-box">
+                 <div class="mono" style="font-size:10.5px; color:var(--ink-3); text-transform:uppercase; font-weight:700;">Gộp lớp bị trùng từ 3 Lab</div>
+                 <div style="font-size:12px; color:var(--ink-3);">Chuyển toàn bộ học viên & bài tập của "${esc(c.name)}" vào lớp chính và tự nhớ mã "${esc(c.code || c.id)}" cho các lần đồng bộ sau.</div>
+                 <div style="display:flex; gap:8px;">
+                   <select id="mergeTargetSel" class="select" style="flex:1;">
+                     ${otherClasses.map((oc) => `<option value="${esc(oc.id)}">${esc(oc.name)} (${esc(oc.code || oc.id)})</option>`).join("")}
+                   </select>
+                   <button id="mergeClsBtn" type="button" class="btn btn-glass btn-sm">Gộp ngay</button>
+                 </div>
+               </div>`
+            : ""
+        }
       </div>`);
     document.getElementById("xM").addEventListener("click", closeModal);
+
     const delBtn = document.getElementById("delClsBtn");
     if (delBtn) {
       delBtn.addEventListener("click", async () => {
@@ -1753,14 +1900,63 @@
         render();
       });
     }
+
+    const mergeBtn = document.getElementById("mergeClsBtn");
+    if (mergeBtn) {
+      mergeBtn.addEventListener("click", async () => {
+        const targetId = document.getElementById("mergeTargetSel").value;
+        const target = store.classes.find((x) => x.id === targetId);
+        if (!target) return;
+        if (!confirm(`Gộp toàn bộ học viên & bài tập của "${c.name}" vào "${target.name}"?`)) return;
+
+        const aliasSet = new Set([
+          ...(Array.isArray(target.aliasCodes) ? target.aliasCodes : []),
+          ...(Array.isArray(c.aliasCodes) ? c.aliasCodes : []),
+          normalizeCode(c.code)
+        ].filter((x) => x && x !== normalizeCode(target.code)));
+        target.aliasCodes = Array.from(aliasSet);
+
+        const movedStudents = [];
+        store.students.forEach((st) => {
+          if (st.classId === c.id) {
+            st.classId = target.id;
+            st.className = target.name;
+            movedStudents.push(st);
+          }
+        });
+        const movedAsgs = [];
+        store.assignments.forEach((a) => {
+          if (a.classId === c.id) {
+            a.classId = target.id;
+            movedAsgs.push(a);
+          }
+        });
+        store.classes = store.classes.filter((x) => x.id !== c.id);
+        save();
+
+        if (cloud().enabled) {
+          await Promise.all([
+            cloud().upsertClass(target),
+            ...movedStudents.map((st) => cloud().upsertStudent(st)),
+            ...movedAsgs.map((a) => cloud().upsertAssignment(a)),
+            cloud().removeClass(c.id)
+          ]);
+        }
+        closeModal();
+        toast(`Đã gộp "${c.name}" vào "${target.name}" (${movedStudents.length} HV, ${movedAsgs.length} bài tập)!`);
+        render();
+      });
+    }
+
     document.getElementById("ecForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const code = document.getElementById("ecCode").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      const code = normalizeCode(document.getElementById("ecCode").value);
       const name = document.getElementById("ecName").value.trim();
       if (isNew) {
         const newCls = {
           id: "cls-" + (code || Date.now()).toLowerCase(),
           code,
+          aliasCodes: [],
           name,
           schedule: document.getElementById("ecS").value.trim(),
           nextSession: document.getElementById("ecN").value.trim(),
@@ -1816,17 +2012,44 @@
         save();
         render();
       });
-      document.getElementById("goT").addEventListener("click", () => {
-        store.signedIn = true;
-        store.session.role = "teacher";
-        save();
-        render();
-      });
-      document.getElementById("goS").addEventListener("click", () => {
-        store.signedIn = true;
-        store.session.role = "student";
-        save();
-        render();
+      document.getElementById("goT").addEventListener("click", () => { store.signedIn = true; store.session.role = "teacher"; save(); render(); });
+      document.getElementById("goS").addEventListener("click", () => { store.signedIn = true; store.session.role = "student"; save(); render(); });
+      return;
+    }
+
+    // Class Code Gate for newly signed-in students not yet enrolled in any class
+    if (ui.needsClassCode && !ui.previewAsStudent) {
+      main.innerHTML = renderClassCodeGate();
+      document.getElementById("joinCodeForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const code = normalizeCode(document.getElementById("joinCodeIn").value);
+        const errEl = document.getElementById("joinCodeErr");
+        const btn = document.getElementById("joinCodeSubmit");
+        errEl.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "Đang kiểm tra mã lớp...";
+        try {
+          if (cloud().enabled) {
+            await cloud().joinClassByCode(code, ui.pendingStudent?.name || "");
+            toast("Vào lớp thành công!");
+            await syncFromCloud();
+          } else {
+            const matched = store.classes.find(
+              (c) => normalizeCode(c.code) === code || (Array.isArray(c.aliasCodes) && c.aliasCodes.map(normalizeCode).includes(code))
+            );
+            if (!matched) throw new Error(`Không tìm thấy mã lớp "${code}".`);
+            ui.needsClassCode = false;
+            if (store.students[0]) store.students[0].classId = matched.id;
+            save();
+            toast(`Đã vào lớp ${matched.name}!`);
+            render();
+          }
+        } catch (err) {
+          errEl.textContent = err?.message || "Mã lớp không đúng.";
+          errEl.style.display = "block";
+          btn.disabled = false;
+          btn.textContent = "Vào lớp ngay →";
+        }
       });
       return;
     }
@@ -1838,16 +2061,16 @@
         exitBtn.addEventListener("click", () => {
           ui.previewAsStudent = false;
           store.session.role = "teacher";
+          ui.lastTabRect = null;
           render();
         });
       }
-      // Partial Student assignment filter: zero Band Dial / Hero re-animation!
       document.querySelectorAll("[data-st-asg]").forEach((b) =>
         b.addEventListener("click", () => {
           ui.studentAsgFilter = b.dataset.stAsg;
           document.querySelectorAll("[data-st-asg]").forEach((x) => x.classList.toggle("active", x === b));
           const st = getSt();
-          const asgs = store.assignments.filter((a) => a.classId === st.classId);
+          const asgs = store.assignments.filter((a) => !a.archived && a.classId === st.classId);
           const host = document.getElementById("studentAsgHost");
           if (host) host.innerHTML = renderStudentAsgsHtml(st, asgs);
         })
@@ -1858,7 +2081,6 @@
         animateNumbers();
         bindOpticalGlass(main);
       });
-      document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => openLogModal(b.dataset.log)));
       return;
     }
 
@@ -1935,7 +2157,27 @@
         document.querySelectorAll("[data-copy-code]").forEach((b) =>
           b.addEventListener("click", () => copyText(b.dataset.copyCode, `Đã copy mã lớp ${b.dataset.copyCode}!`))
         );
+        document.querySelectorAll("[data-copy-guide]").forEach((b) =>
+          b.addEventListener("click", () => {
+            const c = getCls(b.dataset.copyGuide);
+            const hubUrl = location.protocol.startsWith("http") ? location.origin : "https://thaytung-ielts-hub.vercel.app";
+            const guide =
+              `[HƯỚNG DẪN VÀO LỚP ${c.name} — THẦY TÙNG IELTS]\n` +
+              `1. Mở Cổng học tập chung (Hub): ${hubUrl}\n` +
+              `2. Bấm "Tiếp tục với Google" và đăng nhập bằng Gmail cá nhân của em.\n` +
+              (c.code ? `3. Nếu hệ thống hỏi Mã lớp, nhập: ${c.code}\n` : "") +
+              `4. Lịch học: ${c.schedule} (Link Google Meet & Classroom có sẵn ngay trên Hub).\n` +
+              `⚠️ Quan trọng: Em hãy dùng ĐÚNG 1 Gmail duy nhất ở cả Hub và 3 phòng Lab (Reading & Listening, Writing, Speaking) để điểm và bài tập tự động đồng bộ nhé!`;
+            copyText(guide, `Đã copy hướng dẫn vào lớp ${c.name} (dán gửi Zalo/Classroom ngay)!`);
+          })
+        );
       } else if (ui.tab === "assignments") {
+        document.querySelectorAll("[data-asg-arch]").forEach((b) =>
+          b.addEventListener("click", () => {
+            ui.asgArchiveView = b.dataset.asgArch;
+            mountTeacherPanel();
+          })
+        );
         document.querySelectorAll("[data-asg-lab]").forEach((b) =>
           b.addEventListener("click", () => {
             ui.asgLab = b.dataset.asgLab;
@@ -1951,6 +2193,17 @@
           b.addEventListener("click", () => {
             ui.expandedAsgId = ui.expandedAsgId === b.dataset.toggleAsg ? null : b.dataset.toggleAsg;
             mountTeacherPanel();
+          })
+        );
+        document.querySelectorAll("[data-archive-asg]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            const asg = store.assignments.find((x) => x.id === b.dataset.archiveAsg);
+            if (!asg) return;
+            asg.archived = !asg.archived;
+            save();
+            if (cloud().enabled) await cloud().upsertAssignment(asg);
+            toast(asg.archived ? "Đã lưu trữ (ẩn khỏi màn hình học viên)!" : "Đã khôi phục bài tập!");
+            render();
           })
         );
         document.querySelectorAll("[data-remind-asg]").forEach((b) =>
@@ -1969,7 +2222,7 @@
         document.querySelectorAll("[data-del-asg]").forEach((b) =>
           b.addEventListener("click", async () => {
             const asg = store.assignments.find((x) => x.id === b.dataset.delAsg);
-            if (!asg || !confirm(`Xóa bài tập "${asg.title}"?`)) return;
+            if (!asg || !confirm(`Xóa vĩnh viễn bài tập "${asg.title}"?`)) return;
             store.assignments = store.assignments.filter((x) => x.id !== asg.id);
             save();
             if (cloud().enabled && cloud().removeAssignment) await cloud().removeAssignment(asg.id);

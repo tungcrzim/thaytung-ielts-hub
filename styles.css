@@ -668,6 +668,9 @@ tr:hover .lab-dot { transform: scale(1.2); }
 }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent); }
 .textarea { width: 100%; resize: vertical; }
+.lock-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); cursor: pointer; user-select: none; }
+.lock-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ink); cursor: pointer; }
+.merge-box { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--glass-hairline); display: flex; flex-direction: column; gap: 8px; }
 
 .auth-stage { min-height: calc(100vh - 82px); display: grid; place-items: center; padding: 20px; }
 .auth-panel { width: min(460px, 100%); border-radius: 30px; padding: 32px; display: flex; flex-direction: column; gap: 20px; animation: popModal 0.45s var(--ease-out-expo) both; }

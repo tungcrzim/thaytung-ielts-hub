@@ -1,4 +1,4 @@
-// Firebase Auth (Google Sign-In) + Cloud Firestore bridge (v2.0 — 4 IELTS skills + Sync Telemetry)
+// Firebase Auth (Google Sign-In) + Cloud Firestore bridge (v4.0 — Production Classroom Security)
 
 const FIREBASE_VERSION = "11.1.0";
 
@@ -10,14 +10,21 @@ function isFirebaseConfigured(cfg) {
   return Boolean(cfg && cfg.apiKey && cfg.authDomain && cfg.projectId);
 }
 
+function cleanBand(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(Math.min(9, Math.max(1, n)) * 2) / 2;
+}
+
 export function normalizeScores4(sc) {
   const s = sc || {};
-  const legacyRl = Number(s.rl || 0);
+  const legacyRl = cleanBand(s.rl);
   return {
-    listening: Number(s.listening || legacyRl || 5.5),
-    reading: Number(s.reading || legacyRl || 5.5),
-    writing: Number(s.writing || s.wr || 5.5),
-    speaking: Number(s.speaking || s.sp || 5.5)
+    listening: cleanBand(s.listening) ?? legacyRl,
+    reading: cleanBand(s.reading) ?? legacyRl,
+    writing: cleanBand(s.writing ?? s.wr),
+    speaking: cleanBand(s.speaking ?? s.sp)
   };
 }
 
@@ -42,7 +49,7 @@ async function initHubCloud() {
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
-    const { doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp } = fsMod;
+    const { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, serverTimestamp } = fsMod;
 
     async function signInWithGoogle() {
       try {
@@ -95,45 +102,68 @@ async function initHubCloud() {
       };
     }
 
-    async function loadForStudent(email, displayName, defaultClassId) {
+    async function loadForStudent(email, displayName) {
       const emailKey = normalizeEmail(email);
-      const [classesSnap, studentSnap, asgSnap] = await Promise.all([
-        getDocs(collection(db, "classes")),
-        getDoc(doc(db, "students", emailKey)),
-        getDocs(collection(db, "assignments"))
-      ]);
-      const classes = classesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const assignments = asgSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-      let student;
-      if (studentSnap.exists()) {
-        const raw = studentSnap.data();
-        student = { id: studentSnap.id, ...raw, scores: normalizeScores4(raw.scores) };
-      } else {
+      const studentSnap = await getDoc(doc(db, "students", emailKey));
+      if (!studentSnap.exists() || !studentSnap.data()?.classId) {
         const cleanName = displayName || emailKey.split("@")[0];
         const parts = cleanName.trim().split(/\s+/);
-        student = {
-          id: emailKey,
-          name: cleanName,
-          initials: ((parts[0]?.[0] || "H") + (parts[parts.length - 1]?.[0] || "V")).toUpperCase(),
-          email: emailKey,
-          classId: classes[0]?.id || defaultClassId || "cls-int-65",
-          target: 6.5,
-          weekDone: 0,
-          weekGoal: 5,
-          streak: 1,
-          inactive: 0,
-          scores: { listening: 5.5, reading: 5.5, writing: 5.5, speaking: 5.5 },
-          note: "Chào mừng bạn đến với Thầy Tùng IELTS Hub!",
-          logs: []
+        const raw = studentSnap.exists() ? studentSnap.data() : {};
+        return {
+          needsClassCode: true,
+          classes: [],
+          assignments: [],
+          student: {
+            id: emailKey,
+            email: emailKey,
+            name: raw.name || cleanName,
+            initials: raw.initials || ((parts[0]?.[0] || "H") + (parts[parts.length - 1]?.[0] || "V")).toUpperCase(),
+            classId: "",
+            target: Number(raw.target || 6.5),
+            weekGoal: Number(raw.weekGoal || 3),
+            scores: normalizeScores4(raw.scores),
+            note: raw.note || "",
+            logs: Array.isArray(raw.logs) ? raw.logs : []
+          }
         };
-        await setDoc(
-          doc(db, "students", emailKey),
-          { ...student, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
-          { merge: true }
-        );
       }
-      return { classes, student, assignments };
+
+      const raw = studentSnap.data();
+      const student = { id: studentSnap.id, ...raw, scores: normalizeScores4(raw.scores) };
+      const [clsSnap, asgSnap] = await Promise.all([
+        getDoc(doc(db, "classes", student.classId)),
+        getDocs(query(collection(db, "assignments"), where("classId", "==", student.classId)))
+      ]);
+
+      if (!clsSnap.exists()) {
+        return { needsClassCode: true, classes: [], assignments: [], student: { ...student, classId: "" } };
+      }
+
+      return {
+        needsClassCode: false,
+        classes: [{ id: clsSnap.id, ...clsSnap.data() }],
+        student,
+        assignments: asgSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      };
+    }
+
+    async function joinClassByCode(classCode, displayName) {
+      const user = auth.currentUser;
+      if (!user) throw new Error("Bạn chưa đăng nhập Google.");
+      const idToken = await user.getIdToken();
+      const resp = await fetch("/api/join-class", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ classCode, displayName: displayName || user.displayName || "" })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || "Mã lớp không hợp lệ.");
+      }
+      return data;
     }
 
     async function upsertStudent(student) {
@@ -178,11 +208,6 @@ async function initHubCloud() {
     }
 
     async function bootstrapSeedIfEmpty(seed) {
-      const existingClasses = await getDocs(collection(db, "classes"));
-      if (existingClasses.empty) {
-        await Promise.all((seed.classes || []).map((c) => upsertClass(c)));
-        await Promise.all((seed.assignments || []).map((a) => upsertAssignment(a)));
-      }
       const metaSnap = await getDoc(doc(db, "hubMeta", "settings"));
       if (!metaSnap.exists()) {
         await saveSettings({ teacherEmails: seed.teacherEmails, labs: seed.labs });
@@ -201,6 +226,7 @@ async function initHubCloud() {
       saveSettings,
       loadAllForTeacher,
       loadForStudent,
+      joinClassByCode,
       upsertStudent,
       upsertClass,
       upsertAssignment,
